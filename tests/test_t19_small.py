@@ -81,3 +81,16 @@ class SystemOwnerOnly(Base):
             self.assertEqual(d["ytdlp"], "2026.11")
             self.assertIn("expiry", d["cookies"])
             self.assertIn('data-k="ytdlp"', self.get("/", c=c2).get_data(as_text=True))
+
+
+class WebHostDefault(unittest.TestCase):
+    def test_default_localhost(self):
+        import importlib
+        from musicbot import config
+        with mock.patch.dict(os.environ, {"WEB_HOST": ""}):
+            importlib.reload(config)
+            self.assertEqual(config.WEB_HOST, "127.0.0.1")
+        with mock.patch.dict(os.environ, {"WEB_HOST": "0.0.0.0"}):
+            importlib.reload(config)
+            self.assertEqual(config.WEB_HOST, "0.0.0.0")
+        importlib.reload(config)

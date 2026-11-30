@@ -56,7 +56,7 @@ sudo loginctl enable-linger $USER    # 沒登入（開機後）也要跑才需�
 ```
 AUTOPLAY_DEFAULT=1        # 自動推薦預設開啟
 FFMPEG_PATH=/usr/bin/ffmpeg
-WEB_HOST=127.0.0.1        # 只給本機 / Cloudflare Tunnel 連（預設 0.0.0.0）
+WEB_HOST=127.0.0.1        # 只給本機 / Cloudflare Tunnel 連（預設就是這個；要開給區網才設 0.0.0.0）
 WEB_PORT=5000
 AUDIO_NORMALIZE=1        # 音量平衡預設開啟（0 = 預設關閉）
 YTDLP_COOKIES=/path/to/musicbot/cookies.txt   # YouTube 機器人驗證時用（見下方說明，chmod 600）

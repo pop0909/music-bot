@@ -54,8 +54,9 @@ FAVORITES_DIR = os.path.join(PROJECT_ROOT, "favorites")   # 舊的伺服器最�
 # ffmpeg 執行檔（預設從 PATH 找；Linux 通常是 /usr/bin/ffmpeg，可用 FFMPEG_PATH 覆寫）
 FFMPEG_PATH = os.getenv("FFMPEG_PATH", "ffmpeg")
 
-# 網頁面板監聽位址（預設與舊版相同 0.0.0.0:5000；只走 Cloudflare Tunnel 時可設 WEB_HOST=127.0.0.1）
-WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0")
+# 網頁面板監聽位址：預設只聽本機 127.0.0.1（走 Cloudflare Tunnel / 本機瀏覽器）；
+# 要讓同一個區網的其他裝置直接連，再在 .env 設 WEB_HOST=0.0.0.0（舊版預設，等於把面板開給整個網路）
+WEB_HOST = (os.getenv("WEB_HOST") or "127.0.0.1").strip()
 try:  # .env 打錯（如 WEB_PORT=5000a / 空字串 / 超出範圍）不要讓整個 bot 起不來
     WEB_PORT = int((os.getenv("WEB_PORT") or "5000").strip())
     if not 1 <= WEB_PORT <= 65535: raise ValueError

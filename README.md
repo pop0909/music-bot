@@ -62,7 +62,7 @@ Windows 也可直接在專案根目錄使用已建立的虛擬環境或系統 Py
 | 變數 | 說明 |
 |---|---|
 | `PUBLIC_URL` | 面板的公開網址，給 Discord `/web` 顯示，建議搭配反向代理或 Cloudflare Tunnel |
-| `WEB_HOST` | 面板監聽位址（預設 `0.0.0.0`；只給本機或 Tunnel 連時可設 `127.0.0.1`） |
+| `WEB_HOST` | 面板監聽位址（預設 `127.0.0.1`，只給本機或 Cloudflare Tunnel 連；要讓區網其他裝置直接連才設 `0.0.0.0`） |
 | `WEB_PORT` | 面板埠號（預設 `5000`） |
 | `WEB_THREADS` | waitress 執行緒數（預設 24，範圍約 12–64） |
 | `ALLOWED_HOSTS` | 允許的 HTTP `Host`，逗號分隔；應包含你的面板網域 |
