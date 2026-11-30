@@ -307,6 +307,47 @@ def _fetch_into(e, a, b, out):
     return written
 
 
+WARM_BYTES = 64 * 1024      # 暖網址只要前 64KB（約 1 秒音訊）
+warm_stats = {"ok": 0, "fail": 0, "skip": 0}
+
+
+def warm_url(url, headers=None, nbytes=WARM_BYTES, sleep=time.sleep):
+    """預先解析完就在背景先要一小段（同步，請放在執行緒）：剛出生的 googlevideo 網址前約 1 秒一律 403，
+    在這裡把冷啟動等完，真的開播 / 換歌時同一個網址馬上就通（不用在開播時多等 0.8–3 秒）。
+    只做冷啟動重試：不重新解析、不記警告；失敗也不影響之後照常開播。回傳 True = 已暖好。"""
+    size = eligible(url)
+    if not size or "googlevideo.com" not in (urlparse(url).hostname or ""):
+        warm_stats["skip"] += 1
+        return False
+    e = {"url": url, "url_ts": time.time()}
+    hdrs = {"User-Agent": UA}
+    hdrs.update(headers or {})
+    hdrs["Range"] = f"bytes=0-{min(nbytes, size) - 1}"
+    t0 = time.monotonic()
+    tries = 0
+    while True:
+        tries += 1
+        try:
+            req = urllib.request.Request(url, headers=hdrs)
+            with urllib.request.urlopen(req, timeout=READ_TIMEOUT) as resp:
+                if resp.status in (200, 206):
+                    resp.read(min(nbytes, size))
+                    warm_stats["ok"] += 1
+                    if tries > 1:
+                        log.info(f"[暖網址] 新網址冷啟動 403，{tries - 1} 次重試後就緒"
+                                 f"（{(time.monotonic() - t0) * 1000:.0f} ms，開播時不用再等）")
+                    return True
+        except Exception as ex:
+            code = getattr(ex, "code", None)
+            if code in REFRESH_STATUS and _url_age(e) < COLD_WINDOW and tries <= COLD_MAX_WAITS:
+                sleep(COLD_POLL)
+                continue
+            warm_stats["fail"] += 1
+            return False
+        warm_stats["fail"] += 1
+        return False
+
+
 def _is_client_error(ex, out):
     """BrokenPipe / ConnectionReset 是 FFmpeg 那端斷線（寫 out 失敗）還是上游斷線？"""
     return not isinstance(out, _GuardedWriter) or out.failed

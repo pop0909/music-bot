@@ -265,6 +265,28 @@ async def _prefetch_url(gid, page_url, gen):
     if _gen.get(gid, 0) == gen:
         _store(gid, page_url, res)
         log.info(f"[預先解析] 已備妥下一首 {gid}: {res.get('title') or page_url}")
+        _warm_stream(res)
+
+
+def _warm_stream(res):
+    """背景先要串流網址的前一小段，把新網址的冷啟動 403 等完（見 rangeproxy.warm_url）；失敗不影響開播"""
+    url = (res or {}).get("url")
+    if not url:
+        return
+    from . import rangeproxy
+    if not rangeproxy.eligible(url):
+        return
+    import threading
+    threading.Thread(target=_warm_quiet, args=(url, (res or {}).get("headers")),
+                     daemon=True, name="warm-url").start()
+
+
+def _warm_quiet(url, headers):
+    from . import rangeproxy
+    try:
+        rangeproxy.warm_url(url, headers=headers)
+    except Exception:
+        pass
 
 
 async def _prefetch_autoplay(gid, seed, gen):
