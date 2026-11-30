@@ -389,7 +389,9 @@ def _start_playback(guild_id, vc, source, channel, flat_url, title, warm, advanc
     kbps = audio.target_bitrate(vc)
     audio.current_bitrate[guild_id] = kbps
     # 用語音頻道的位元率編碼（預設 128k），signal_type=music 讓 Opus 用音樂模式
-    vc.play(transformer, after=after_play, bitrate=kbps, signal_type='music')
+    # expected_packet_loss 0.05：讓 Opus 用 CELT 音樂模式（預設 0.15 會走 HYBRID），見 audio.EXPECTED_PACKET_LOSS
+    vc.play(transformer, after=after_play, bitrate=kbps, signal_type='music',
+            fec=True, expected_packet_loss=audio.EXPECTED_PACKET_LOSS)
     now_playing[guild_id] = title
     now_playing_url[guild_id] = flat_url
     song_start_times[guild_id] = time.time()

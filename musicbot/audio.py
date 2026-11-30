@@ -247,6 +247,11 @@ DEFAULT_BITRATE_KBPS = 128      # 讀不到頻道資訊時（discord.py 2.x 預�
 current_bitrate = {}            # guild_id: kbps  目前播放用的編碼位元率（顯示用）
 
 
+# Opus 預期封包遺失率：discord.py 預設 FEC 開 + 0.15 → libopus 一律走 HYBRID（把音樂當語音編，同位元率失真較大）。
+# 實測（libopus 1.5.2 本機、1.6.1 伺服器，96/128k）：0.15 = 100% HYBRID；0.05 = 100% CELT（全頻音樂模式），保留一點 FEC
+EXPECTED_PACKET_LOSS = 0.05
+
+
 def target_bitrate(vc):
     """語音頻道位元率（bps），以伺服器加成等級上限（guild.bitrate_limit）與 510k 封頂，回傳 kbps"""
     try:
