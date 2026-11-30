@@ -1708,6 +1708,34 @@ button, .ctrl-btn, .btn-sm, .tab-btn, .list-item, .player-bar, [data-action] { t
 .update-msg { margin: 8px 0 0; font-size: 12px; color: var(--sub); white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow: auto; }
 .update-msg:empty { display: none; }
 
+/* YouTube cookies 子選單（擁有者）：沒有動畫，只換邊框 / 底色 */
+.set-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); margin-left: auto; flex: none; }
+.set-dot[hidden] { display: none; }
+.ck-drop {
+    display: flex; flex-direction: column; align-items: center; gap: 3px; margin-top: 12px; padding: 14px 10px;
+    border: 1.5px dashed var(--pop-border); border-radius: 10px; cursor: pointer; text-align: center;
+    color: var(--sub); font-size: 12px;
+}
+.ck-drop i { font-size: 18px; color: var(--accent); }
+.ck-drop .ck-drop-main { color: var(--text); font-weight: 600; font-size: 13px; }
+.ck-drop:hover, .ck-drop:focus-within, .ck-drop.is-over { border-color: var(--accent); background: rgba(127,127,127,.08); }
+.ck-drop.is-busy { opacity: .55; pointer-events: none; }
+.ck-paste { margin-top: 8px; font-size: 12px; color: var(--sub); }
+.ck-paste summary { cursor: pointer; padding: 2px 0; }
+.ck-paste textarea {
+    width: 100%; box-sizing: border-box; margin-top: 6px; resize: vertical; min-height: 64px; max-height: 160px;
+    font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text);
+    background: transparent; border: 1px solid var(--pop-border); border-radius: 8px; padding: 6px;
+}
+.ck-paste .btn-sm { margin-top: 6px; }
+.ck-force { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; font-size: 12px; color: var(--warning); cursor: pointer; }
+.ck-force[hidden] { display: none; }
+.ck-pop .update-msg { max-height: none; }
+.ck-pop .update-msg.st-ok { color: var(--success); }
+.ck-pop .update-msg.st-warn { color: var(--warning); }
+.ck-pop .update-msg.st-bad { color: var(--danger); }
+.ck-note { margin: 8px 0 0; font-size: 11px; color: var(--sub); line-height: 1.45; }
+
 /* 切換主題時短暫淡入顏色（只在按下切換時，不影響平常的動畫效能） */
 html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
     transition: background-color .28s ease, color .28s ease, border-color .28s ease !important;

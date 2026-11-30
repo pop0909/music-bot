@@ -219,7 +219,7 @@ class Frontend(unittest.TestCase):
         html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
         self.assertIn('data-tab="mylists"', html)
         self.assertIn('id="tabMylists"', html)
-        self.assertIn("/static/js/app/01-core.js?v=20261126t12b", html)
+        self.assertIn("/static/js/app/01-core.js?v=20261130t15a", html)
         js = read_app_js()
         self.assertIn("'/api/ext/lists'", js)
 
@@ -493,18 +493,20 @@ class MembersButton(unittest.TestCase):
         js = read_app_js()
         css = open(os.path.join(ROOT, "static", "css", "style.css"), encoding="utf-8").read()
         wrap = html[html.index('id="setWrap"'):html.index('<div class="live-pill"')]
-        # 兩個子選單放在齒輪選單旁（同一個 wrap 裡），只有這兩列有 ›
+        # 子選單放在齒輪選單旁（同一個 wrap 裡），只有這幾列有 ›（YouTube cookies 只有擁有者看得到）
         self.assertIn('id="statusPop"', wrap)
         self.assertIn('id="kbdHelp"', wrap)
-        self.assertEqual(wrap.count("set-chev"), 2)
-        for bid in ("btnStatus", "btnShortcuts"):
+        self.assertIn('id="cookiesPop"', wrap)
+        self.assertEqual(wrap.count("set-chev"), 3)
+        for bid in ("btnStatus", "btnShortcuts", "btnCookies"):
             i = wrap.index(f'id="{bid}"')
             self.assertIn("set-chev", wrap[i:wrap.index("</button>", i)])
         for bid in ("btnTheme", "btnMembers", "btnLogout"):
             i = wrap.index(f'id="{bid}"')
             self.assertNotIn("set-chev", wrap[i:wrap.index("</", wrap.index('class="set-label"', i))])
         # 手機換頁用的「返回」、更新按鈕仍只給擁有者
-        self.assertEqual(wrap.count('class="kbd-close set-back"'), 2)
+        self.assertEqual(wrap.count('class="kbd-close set-back"'), 3)
+        self.assertIn('{% if me.owner %}<button class="set-item" id="btnCookies"', wrap)
         self.assertIn('{% if me.owner %}<button class="btn-sm update-btn" id="btnUpdate"', wrap)
         # 左右自動選邊、放不下就在選單內換頁；← / → / 滑過去
         for frag in ["'fly-right'", "'fly-left'", "'fly-inplace'", "'ArrowRight'", "'ArrowLeft'", "pointerover", "window.setFlyPlace"]:

@@ -190,6 +190,17 @@ def _ensure_runtime():
         return dest
 
 
+def reload_cookies():
+    """主檔剛被換掉（面板上傳）：下一次 yt-dlp 呼叫一定重新複製（就算 mtime / 大小剛好一樣）。不用重啟"""
+    with _cookie_lock:
+        _runtime["src_mtime"] = None
+        _runtime["src_size"] = None
+    _warned.discard("cookies_quality")
+    _warned.discard("cookies_quality_ok")
+    _warned.discard("cookies_missing")
+    return _ensure_runtime()
+
+
 def warn_cookie_quality():
     """啟動時呼叫：還沒播歌也先檢查主檔並寫 log。"""
     _ensure_runtime()

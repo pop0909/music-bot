@@ -127,6 +127,14 @@ sudo ./deploy/uninstall.sh                 # 加 --purge-venv 連 venv 一起刪
 
 yt-dlp 結束時會把 cookiejar 寫回它使用的檔案。為避免把 YouTube 輪替後較弱的 cookies 覆寫掉你匯出的主檔，機器人會先複製到暫存檔再交給 yt-dlp，**永遠不寫回主檔**。你只要覆寫 `YTDLP_COOKIES` 指定的那個檔即可（mtime 變了會自動再複製）。
 
+### 從網頁面板換 cookies（不用 SSH、不用重啟）
+
+擁有者在面板右上角齒輪 →「YouTube cookies」可以拖放、選檔或貼上新的 `cookies.txt`（其他人看不到這個選項，API 回 403；上限 1 MB，10 分鐘最多 6 次）：
+- 先檢查格式：Netscape 格式、有 youtube.com 的 cookies、有 `LOGIN_INFO`（沒有或已過期會擋下，可勾「仍然換上」強制）
+- 再用一份 0600 暫存副本跑一次 yt-dlp 測試解析；通過才換上（失敗可強制換），測完暫存檔會刪掉
+- 換檔是同目錄暫存檔 + `os.replace` 原子替換、權限 600，立刻生效不用重啟；如果之前發過「cookies 失效」私訊，會補發 ✅ 恢復通知
+- 面板只顯示修改時間、有沒有 LOGIN_INFO、到期日與最近一次檢查結果，不會顯示或記錄任何 cookie 內容
+
 本機（Windows）執行也可以改用直接讀瀏覽器：`YTDLP_COOKIES_FROM_BROWSER=firefox`（或 `chrome`、`edge`、`firefox:設定檔名稱`）。
 Chrome / Edge 執行中時 cookies 資料庫可能被鎖住或加密而讀不到，Firefox 最穩定；伺服器請用 `YTDLP_COOKIES` 檔案。
 

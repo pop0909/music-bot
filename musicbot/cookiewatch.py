@@ -132,7 +132,10 @@ def _bad_text(rec, now):
     if rec.get("alerts", 0) >= 1:
         lines.append(f"• 已持續 {_dur(now - (rec.get('since') or now))}，仍未恢復")
     from .selfcheck import COOKIE_FIX_HINT
-    lines += [COOKIE_FIX_HINT, "恢復後會再通知你；沒恢復的話每 6 小時提醒一次。"]
+    from .config import PUBLIC_URL
+    lines += [COOKIE_FIX_HINT,
+              f"📤 也可以直接在網頁面板上傳新的 cookies.txt：{PUBLIC_URL}（右上角齒輪 → YouTube cookies），會先測試再換上、不用重啟。",
+              "恢復後會再通知你；沒恢復的話每 6 小時提醒一次。"]
     return "\n".join(lines)
 
 
@@ -269,6 +272,11 @@ def _master_signature():
         return (st.st_mtime, st.st_size)
     except OSError:
         return None
+
+
+def note_master_replaced():
+    """面板剛換上新主檔：記下新的檔案簽章，背景迴圈就不會再當成「主檔有更新」重測一次"""
+    _master_sig[0] = _master_signature()
 
 
 def _probe_and_update(why):

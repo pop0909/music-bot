@@ -160,6 +160,7 @@ function setKbdHelp(open) {
     if (open) {   // 同一時間只開一個子選單：開快捷鍵就收起狀態
         if (window.closeDropdowns) window.closeDropdowns();
         if (window.setStatusOpen) window.setStatusOpen(false);
+        if (window.setCookiesOpen) window.setCookiesOpen(false);
         if (window.setFlyPlace) window.setFlyPlace('kbdHelp');   // 齒輪選單旁邊展開（按 ? 時連選單一起打開）
     } else if (window.setFlyDone) window.setFlyDone('kbdHelp');
 }

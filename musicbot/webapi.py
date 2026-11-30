@@ -362,6 +362,7 @@ def start_flask():
 from . import webapi_player as _webapi_player  # noqa: E402,F401
 from . import webapi_queue as _webapi_queue  # noqa: E402,F401
 from . import webapi_library as _webapi_library  # noqa: E402,F401
+from . import webapi_cookies as _webapi_cookies  # noqa: E402,F401  YouTube cookies 狀態 / 上傳（擁有者）
 
 # Chrome 擴充功能 API（/api/ext/*，需 EXT_TOKEN）：最後才載入，它會用到上面的 flask_app
 from . import extapi as _extapi  # noqa: E402,F401

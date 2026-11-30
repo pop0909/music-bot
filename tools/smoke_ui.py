@@ -136,14 +136,30 @@ async def settings_menu_checks(R, pg, w):
     await pg.click("#btnSettings"); await pg.wait_for_timeout(200)
     labels = await R.J("() => [...document.querySelectorAll('#setMenu .set-item')].filter(e => e.offsetParent).map(e => e.innerText.trim())")
     chev = await R.J("() => [...document.querySelectorAll('#setMenu .set-item')].filter(e => e.querySelector('.set-chev')).map(e => e.id)")
-    if sorted(chev) != ["btnShortcuts", "btnStatus"]: R.bad(f"只有狀態 / 快捷鍵應該有 ›：{chev}")
-    want = ["機器人狀態", "成員管理", "登出"] + ([] if w < 600 else ["鍵盤快捷鍵"])
+    if sorted(chev) != ["btnCookies", "btnShortcuts", "btnStatus"]: R.bad(f"只有狀態 / 快捷鍵 / cookies（擁有者）應該有 ›：{chev}")
+    want = ["機器人狀態", "YouTube cookies", "成員管理", "登出"] + ([] if w < 600 else ["鍵盤快捷鍵"])
     if not any("切換成" in t for t in labels): R.bad(f"齒輪選單少了主題切換 {labels}")
     for t in want:
         if not any(t in x for x in labels): R.bad(f"齒輪選單少了「{t}」{labels}")
     box = await R.J("() => { const r = document.getElementById('setMenu').getBoundingClientRect(); return [r.left, r.right, r.bottom, innerWidth, innerHeight]; }")
     if box[0] < 0 or box[1] > box[3] or box[2] > box[4]: R.bad(f"齒輪選單超出畫面 {box}")
     await R.audit("18_settings_menu")
+    # YouTube cookies 子選單（擁有者）：打開、在畫面內、有拖放區；返回後選單還在
+    await pg.click("#btnCookies"); await pg.wait_for_timeout(350)
+    if await R.hidden("#cookiesPop"): R.bad("點「YouTube cookies」沒打開子選單")
+    else:
+        g = await R.J("() => { const r = document.getElementById('cookiesPop').getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, innerWidth, innerHeight]; }")
+        if g[0] < 0 or g[1] > g[4] + 1 or g[2] < 0: R.bad(f"cookies 子選單超出畫面 {g}")
+        if await R.hidden("#ckDrop"): R.bad("cookies 子選單沒有拖放區")
+        await R.audit("18b_cookies_submenu")
+        # 桌面：子選單在旁邊、沒有返回鍵 → Esc 回到選單；手機：按「‹ 返回」
+        back = await R.J("() => getComputedStyle(document.getElementById('cookiesClose')).display") != "none"
+        if back: await pg.click("#cookiesClose")
+        else: await pg.keyboard.press("Escape")
+        await pg.wait_for_timeout(200)
+        if not await R.hidden("#cookiesPop"): R.bad("cookies 子選單收不起來")
+        if await R.hidden("#setMenu"):
+            await pg.click("#btnSettings"); await pg.wait_for_timeout(200)
     # 主題切換：選了會換主題、選單收起、文字跟著變；再切回來
     before = await R.J("() => document.documentElement.dataset.theme")
     await pg.click("#btnTheme"); await pg.wait_for_timeout(400)

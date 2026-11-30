@@ -263,7 +263,7 @@ setShuffleUI(!!state.shuffleMode);
 (function settingsMenu() {
     const btn = $('btnSettings'), menu = $('setMenu'), wrap = $('setWrap');
     if (!btn || !menu || !wrap) return;
-    const FLY = { statusPop: 'btnStatus', kbdHelp: 'btnShortcuts' };
+    const FLY = { statusPop: 'btnStatus', kbdHelp: 'btnShortcuts', cookiesPop: 'btnCookies' };
     const GAP = 6, EDGE = 8;
     const items = () => Array.from(menu.querySelectorAll('.set-item')).filter(x => x.offsetParent !== null);
     const openFly = () => Object.keys(FLY).map($).find(p => p && !p.hidden) || null;
@@ -292,6 +292,7 @@ setShuffleUI(!!state.shuffleMode);
     function closeFlys() {
         if (typeof setKbdHelp === 'function') setKbdHelp(false);
         if (window.setStatusOpen) window.setStatusOpen(false);
+        if (window.setCookiesOpen) window.setCookiesOpen(false);
     }
     function close(focusBtn) {
         if (menu.hidden) return;
@@ -356,6 +357,7 @@ setShuffleUI(!!state.shuffleMode);
         const pop = $(id); if (!pop) return;
         if (pop.hidden) {
             if (id === 'kbdHelp') setKbdHelp(true);
+            else if (id === 'cookiesPop') { if (window.setCookiesOpen) window.setCookiesOpen(true); }
             else if (window.setStatusOpen) window.setStatusOpen(true);
         }
         if (viaKey) {
@@ -498,7 +500,7 @@ setShuffleUI(!!state.shuffleMode);
     function open(o) {
         if (pop.hidden === !o) return;
         pop.hidden = !o;
-        if (o) { setKbdHelp(false); if (window.closeDropdowns) window.closeDropdowns(); }   // 跟快捷鍵說明互斥
+        if (o) { setKbdHelp(false); if (window.setCookiesOpen) window.setCookiesOpen(false); if (window.closeDropdowns) window.closeDropdowns(); }   // 跟其他子選單互斥
         btn.setAttribute('aria-expanded', String(o));
         if (o) { if (window.setFlyPlace) window.setFlyPlace('statusPop'); }   // 齒輪選單旁邊展開
         else if (window.setFlyDone) window.setFlyDone('statusPop');
@@ -517,6 +519,111 @@ setShuffleUI(!!state.shuffleMode);
         showToast('⬆️ 正在更新 yt-dlp…', 'success', { key: 'update', ms: 8000 });
         refresh();
     });
+})();
+
+// ==================== YouTube cookies（擁有者）：狀態 + 拖曳 / 選檔 / 貼上 → 伺服器測試後換上 ====================
+// 只送檔案給伺服器，前端不讀、不顯示 cookie 內容；伺服器回的也只有數量 / 有沒有 LOGIN_INFO / 時間。
+(function cookiesPanel() {
+    const pop = $('cookiesPop'), btn = $('btnCookies');
+    if (!pop || !btn) return;
+    const drop = $('ckDrop'), file = $('ckFile'), text = $('ckText'), send = $('ckSend');
+    const msg = $('ckMsg'), forceRow = $('ckForceRow'), force = $('ckForce'), dot = $('cookiesDot');
+    let timer = 0, busy = false, lastJob = 0;
+    const tz = { timeZone: 'Asia/Taipei' };
+    const fmtTs = (s) => s ? new Date(s * 1000).toLocaleString('zh-TW', { ...tz, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+    const set = (k, v, cls) => { const e = pop.querySelector(`[data-c="${k}"]`); if (e) { e.textContent = v; e.className = cls || ''; } };
+    const say = (t, cls) => { msg.textContent = t || ''; msg.className = 'update-msg' + (cls ? ' ' + cls : ''); };
+    function setBusy(b) {
+        busy = b;
+        drop.classList.toggle('is-busy', b);
+        if (send) send.disabled = b;
+    }
+    function render(r) {
+        const h = r.health || {};
+        if (!r.configured) set('health', '未設定 YTDLP_COOKIES', 'st-warn');
+        else if (h.bad) set('health', `失效中（${fmtTs(h.since)} 起）`, 'st-bad');
+        else if (!r.exists) set('health', '找不到主檔', 'st-bad');
+        else if (r.login_info === false) set('health', '缺 LOGIN_INFO（可能沒登入）', 'st-warn');
+        else set('health', r.session_ok ? '正常' : '缺登入 cookie', r.session_ok ? 'st-ok' : 'st-warn');
+        set('mtime', r.exists ? fmtTs(r.mtime) : '—');
+        set('login', r.login_info == null ? '—' : (r.login_info ? '有' : '沒有'), r.login_info === false ? 'st-warn' : (r.login_info ? 'st-ok' : ''));
+        const ex = r.expiry;
+        set('expiry', !ex ? '—' : ex.days_left <= 0 ? '已過期' : `${new Date(ex.earliest * 1000).toLocaleDateString('zh-TW', tz)}（剩 ${ex.days_left < 1 ? '不到 1' : Math.floor(ex.days_left)} 天）`,
+            ex && ex.level != null ? 'st-warn' : '');
+        const d = r.daily;
+        set('daily', !d ? '還沒跑過' : `${d.ok ? '正常' : '有問題'}（${fmtTs(d.ts)}）`, d && !d.ok ? 'st-warn' : '');
+        if (dot) dot.hidden = !(h.bad || r.login_info === false || (ex && ex.level != null));
+        const j = r.job || {};
+        if (j.running) { setBusy(true); say(j.message || '測試中…'); }
+        else if (busy && j.id === lastJob) {
+            setBusy(false);
+            clearInterval(timer); if (!pop.hidden) timer = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+            say(j.message, j.ok ? 'st-ok' : (j.replaced ? 'st-warn' : 'st-bad'));
+            forceRow.hidden = !(j.forceable && !j.replaced);
+            if (j.replaced) { force.checked = false; if (text) text.value = ''; showToast(j.ok ? '✅ 已換上新的 cookies' : '⚠️ 已換上（測試沒通過）', j.ok ? 'success' : 'error', { key: 'cookies' }); }
+        }
+        if (window.setFlyPlace && !pop.hidden) requestAnimationFrame(() => window.setFlyPlace('cookiesPop'));
+    }
+    async function refresh() {
+        const r = await api('GET', '/api/cookies');
+        if (r && r.status !== 'error') render(r);
+    }
+    async function upload(body) {
+        if (busy) return;
+        setBusy(true); say('上傳中…'); forceRow.hidden = true;
+        let r;
+        try {
+            const res = await fetch('/api/cookies', { method: 'POST', body, credentials: 'same-origin' });
+            if (res.status === 401) { goLogin(); return; }
+            try { r = await res.json(); } catch (_) { r = { status: 'error', message: httpErrorText(res.status) }; }
+        } catch (_) { r = { status: 'error', message: '連不到機器人，請檢查網路後再試' }; }
+        if (!r || r.status !== 'ok') {
+            setBusy(false);
+            say((r && r.message) || '上傳失敗', 'st-bad');
+            forceRow.hidden = !(r && r.forceable);
+            return;
+        }
+        lastJob = r.job;
+        say(r.message || '測試中…');
+        clearInterval(timer); timer = setInterval(() => { if (!document.hidden) refresh(); }, 1500);
+    }
+    function sendFile(f) {
+        if (!f) return;
+        if (f.size > 1024 * 1024) { say('檔案太大（上限 1 MB）', 'st-bad'); return; }
+        const fd = new FormData();
+        fd.append('file', f, 'cookies.txt');
+        if (force.checked) fd.append('force', '1');
+        upload(fd);
+    }
+    file.addEventListener('change', () => { sendFile(file.files && file.files[0]); file.value = ''; });
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('is-over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('is-over')));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); sendFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
+    // 拖到子選單其他地方也不要讓瀏覽器直接打開檔案
+    pop.addEventListener('dragover', (e) => e.preventDefault());
+    pop.addEventListener('drop', (e) => { if (!drop.contains(e.target)) { e.preventDefault(); sendFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); } });
+    send && send.addEventListener('click', () => {
+        const t = (text.value || '').trim();
+        if (!t) { say('請先貼上 cookies.txt 的內容', 'st-warn'); return; }
+        const fd = new FormData();
+        fd.append('text', t);
+        if (force.checked) fd.append('force', '1');
+        upload(fd);
+    });
+    function open(o) {
+        if (pop.hidden === !o) return;
+        pop.hidden = !o;
+        btn.setAttribute('aria-expanded', String(o));
+        clearInterval(timer);
+        if (o) {
+            setKbdHelp(false); if (window.setStatusOpen) window.setStatusOpen(false); if (window.closeDropdowns) window.closeDropdowns();
+            if (window.setFlyPlace) window.setFlyPlace('cookiesPop');
+            refresh(); timer = setInterval(() => { if (!document.hidden) refresh(); }, busy ? 1500 : 10000);
+        } else if (window.setFlyDone) window.setFlyDone('cookiesPop');
+    }
+    window.setCookiesOpen = open;
+    $('cookiesClose') && $('cookiesClose').addEventListener('click', () => open(false));
+    refresh();      // 一開始就看一次：有問題時齒輪選單那一列顯示小黃點
 })();
 
 (function restoreBar() {

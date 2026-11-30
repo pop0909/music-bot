@@ -34,7 +34,7 @@ EXT_MAX_FAILS = 20
 SECRET_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "panel_secret")
 
 # 只有擁有者能用的路徑（前綴比對）；/api/ext/members* 由 extapi 的金鑰檢查擋
-OWNER_ONLY = ("/members", "/api/system/update")
+OWNER_ONLY = ("/members", "/api/system/update", "/api/cookies")
 
 _lock = threading.Lock()
 _fails = {}                     # ip → {"n": 次數, "first": 第一次輸錯時間, "until": 鎖到何時}

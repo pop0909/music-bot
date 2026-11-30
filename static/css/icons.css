@@ -29,11 +29,11 @@
 .fa-random:before,.fa-shuffle:before{content:"\f074"}
 .fa-server:before{content:"\f233"}
 .fa-headset:before{content:"\f590"}
+.fa-file-arrow-up:before{content:"\f574"}
 .fa-pause:before{content:"\f04c"}
 .fa-arrows-rotate:before{content:"\f021"}
 .fa-arrow-up-right-from-square:before{content:"\f08e"}
 .fa-arrow-right:before{content:"\f061"}
-.fa-heart:before{content:"\f004"}
 .fa-circle:before{content:"\f111"}
 .fa-volume-high:before{content:"\f028"}
 .fa-pen:before{content:"\f304"}
@@ -44,6 +44,7 @@
 .fa-ellipsis-vertical:before{content:"\f142"}
 .fa-forward:before{content:"\f04e"}
 .fa-stop:before{content:"\f04d"}
+.fa-upload:before{content:"\f093"}
 .fa-compact-disc:before{content:"\f51f"}
 .fa-sun:before{content:"\f185"}
 .fa-ellipsis-h:before{content:"\f141"}
@@ -69,6 +70,7 @@
 .fa-moon:before{content:"\f186"}
 .fa-music:before{content:"\f001"}
 .fa-plus-circle:before{content:"\f055"}
+.fa-cookie-bite:before{content:"\f564"}
 .fa-book:before{content:"\f02d"}
 .fa-check:before{content:"\f00c"}
 .fa-book-open:before{content:"\f518"}
@@ -83,5 +85,5 @@
 .fa-regular,.far{font-weight:400}
 :host,:root{--fa-style-family-classic:"Font Awesome 6 Free";--fa-font-solid:normal 900 1em/1 "Font Awesome 6 Free"}
 .fa-solid,.fas{font-weight:900}
-@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:900;font-display:block;src:url(/static/fonts/fa-solid-900.woff2?v=267ce160b7) format("woff2")}
-@font-face{font-family:"Font Awesome 6 Brands";font-style:normal;font-weight:400;font-display:block;src:url(/static/fonts/fa-brands-400.woff2?v=14701d52c9) format("woff2")}
+@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:900;font-display:block;src:url(/static/fonts/fa-solid-900.woff2?v=ec206ca9e0) format("woff2")}
+@font-face{font-family:"Font Awesome 6 Brands";font-style:normal;font-weight:400;font-display:block;src:url(/static/fonts/fa-brands-400.woff2?v=e7410cfc41) format("woff2")}

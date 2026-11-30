@@ -31,6 +31,8 @@ if SIM_DATA != "repo":
     _da.SESSIONS_FILE = os.path.join(SIM_DATA, "web_sessions.json")
     from musicbot import actionlog as _act
     _act._reset_for_tests(os.path.join(SIM_DATA, "action_log.json"))
+    from musicbot import selfcheck as _sc
+    _sc.STATE_FILE = os.path.join(SIM_DATA, "selfcheck.json")
     print(f"sim data: {SIM_DATA}", flush=True)
 
 # SIM_FAKE_DISCORD=1：Discord 登入整條流程用假的（不連 discord.com）。截圖 / 手動測試用；
@@ -50,6 +52,23 @@ if os.getenv("SIM_FAKE_DISCORD"):
         display_name=os.getenv("SIM_FAKE_DISCORD_NAME", "小美"),
         display_avatar=types.SimpleNamespace(with_size=lambda n: types.SimpleNamespace(
             url=f"https://cdn.discordapp.com/avatars/{did}/simavatar.png?size=64")))
+
+# 面板上傳 cookies 的「實際解析測試」也是假的（不連 YouTube）：內容含 SIMFAIL → 當成被要求機器人驗證
+from musicbot import cookieupload as _cku
+
+
+def _fake_cookie_test(path):
+    time.sleep(float(os.getenv("SIM_COOKIE_TEST_SECS", "1.0")))
+    with open(path, encoding="utf-8") as f:
+        if "SIMFAIL" in f.read():
+            raise RuntimeError("ERROR: [youtube] sim: Sign in to confirm you’re not a bot")
+
+
+_cku.test_resolve = _fake_cookie_test
+# cookies 失效監控照正式環境啟用（私訊改成印在 log；YouTube 解析本來就是假的）
+from musicbot import cookiewatch as _cw
+_cw.send = lambda t: (print("[sim 私訊]", t.splitlines()[0], flush=True), True)[1]
+_cw._active[0] = True
 
 SONG_LEN = float(os.getenv("SIM_SONG_LEN", "4"))
 G = 111
