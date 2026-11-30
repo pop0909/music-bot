@@ -348,7 +348,7 @@ class _ForeignRequestFilter(_logging.Filter):
         self.port = port
         self.lock = _threading.Lock()
         self.count = 0
-        self.last_hint = 0.0
+        self.last_hint = float("-inf")   # 不能用 0：剛開機 monotonic 還不到 10 分鐘，第一次提示會被吞掉
         self.sample = ""
 
     def filter(self, record):

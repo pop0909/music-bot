@@ -130,8 +130,9 @@ def get_cached(gid, page_url):
 def _shared_resolve(page_url):
     """回傳進行中的共用 Future；沒有就開一個新的 executor 解析"""
     fut = _inflight.get(page_url)
-    if fut is not None:
+    if fut is not None and not fut.done():
         return fut, True
+    # 已完成但 done callback 還沒跑（新版 asyncio 的排程順序）→ 不算進行中，重新解析，免得拿到舊結果
     loop = asyncio.get_running_loop()
     fut = asyncio.ensure_future(loop.run_in_executor(None, extract_stream, page_url))
 
