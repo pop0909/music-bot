@@ -3,6 +3,7 @@
 Spotify 每首歌用「歌名 歌手」到 YouTube 搜尋第一筆，多執行緒並行。
 """
 import json
+import os
 import re
 import threading
 import time
@@ -169,10 +170,27 @@ def resolve(url, cap=IMPORT_CAP, progress=None):
                 if progress:
                     progress(done[0], total)
 
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    with ThreadPoolExecutor(max_workers=import_workers()) as ex:
         list(ex.map(work, range(total)))
     songs = [s for s in results if s]
     return name, songs, total - len(songs)
+
+
+def import_workers():
+    """Spotify 逐首搜尋的執行緒數：預設 3（.env IMPORT_WORKERS 可改，1～6）；有語音在播放時最多 2，
+    伺服器只有 1 顆 CPU，搜尋搶 CPU 會讓正在播的歌斷斷續續"""
+    try:
+        n = int(os.getenv("IMPORT_WORKERS", "3"))
+    except ValueError:
+        n = 3
+    n = max(1, min(6, n))
+    try:
+        from .state import is_playing_state
+        if any(is_playing_state.values()):
+            n = min(n, 2)
+    except Exception:
+        pass
+    return n
 
 
 # ---------- 背景工作（網頁面板輪詢進度） ----------
