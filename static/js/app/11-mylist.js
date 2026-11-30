@@ -322,7 +322,7 @@ const ML = (() => {
     }
     async function importList() {
         let jobId = null;
-        const url = await askDialog({ title: '匯入歌單', message: '貼上 YouTube 播放清單（網址含 list=）或 Spotify 歌單／專輯網址，會建立一份新的個人歌單（不會加入佇列）。',
+        const url = await askDialog({ title: '匯入歌單', message: '貼上 YouTube 播放清單（網址含 list=）或 Spotify 歌單／專輯網址，會在「我的歌單」建立一份新歌單（不會加入佇列）。',
             input: { label: '歌單網址', placeholder: 'https://www.youtube.com/playlist?list=…', inputMode: 'url', required: '請貼上歌單網址',
                 validate: (u) => songUrlError(u) },
             okText: '匯入',

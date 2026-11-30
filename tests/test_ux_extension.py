@@ -67,7 +67,7 @@ class Extension(unittest.TestCase):
         self.assertIn('id="keys"', src("popup.html"))
 
     def test_version_bumped(self):
-        self.assertEqual(json.loads(src("manifest.json"))["version"], "1.4.0")
+        self.assertEqual(json.loads(src("manifest.json"))["version"], "1.4.1")
 
 
 if __name__ == "__main__":

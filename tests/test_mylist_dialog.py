@@ -64,7 +64,7 @@ class MylistDialog(unittest.TestCase):
 
     def test_phone_styles(self):
         css = read("static", "css", "style.css")
-        i = css.index(".ask-modal .form-input { font-size: 16px")
+        i = css.index(".ask-modal .form-input { font-size: max(16px, 1rem)")
         self.assertIn("@media (max-width: 600px)", css[i - 400:i])
         self.assertIn(".ask-modal .modal-footer .btn-sm { flex: 1; justify-content: center; min-height: 44px", css)
         self.assertIn(".btn-sm.danger {", css)

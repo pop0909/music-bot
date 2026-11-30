@@ -39,12 +39,14 @@ class NarrowSearch(unittest.TestCase):
 
     def test_short_source_labels_keep_accessible_name(self):
         for full, short in (("YouTube", "YT"), ("Bilibili", "B站")):
-            self.assertIn(f'aria-label="{full}"><span class="src-long">{full}</span><span class="src-short" aria-hidden="true">{short}</span>', self.html)
+            # PR-UX-6：可見的短字也要在名稱裡（WCAG 2.5.3 label-in-name）
+            self.assertIn(f'aria-label="{full}（{short}）"><span class="src-long">{full}</span><span class="src-short" aria-hidden="true">{short}</span>', self.html)
         i = self.css.index("@media (max-width: 400px) {\n    .search-row { padding-left: 12px")
         block = self.css[i:self.css.index("\n}\n", i)]
         self.assertIn(".search-src-btn .src-long { display: none; }", block)
         self.assertIn(".search-icon { display: none; }", block)
         self.assertNotIn("font-size: 10px", block)   # 不靠縮字硬塞
+        self.assertNotIn("font-size: .625rem", block)
 
     def test_short_placeholder_same_breakpoint(self):
         self.assertIn("window.matchMedia('(max-width: 400px)')", self.lists)

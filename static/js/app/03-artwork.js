@@ -189,6 +189,8 @@ function updateSongInfo(title, url, thumbnail) {
     // 跑馬燈：只有歌名真的放不下（量實際寬度）才捲動
     const titleEl = el.songTitle;
     setMarquee(titleEl, title || '尚未播放');
+    const kick = document.getElementById('npKicker');   // 展開畫面左上角：沒歌時不要還寫「正在播放」
+    if (kick) kick.textContent = title ? '正在播放' : '尚未播放';
     titleEl.title = title || '';
     el.songUrl.textContent = url || '';
     el.songUrl.title = url || '';

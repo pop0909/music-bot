@@ -230,6 +230,36 @@ async def scene_pr2(br, base, theme, w, h):
         await ctx.close()
 
 
+async def scene_pr6(br, base, theme, w, h):
+    """PR-UX-6：用詞（模式選單完整名稱、展開畫面空狀態）＋ 字級跟著根字級（150%）"""
+    tag = f"{theme}_{w}"
+    await scene_pr2(br, base, theme, w, h)      # 搜尋框 + 模式選單（名稱變長也不能疊）+ 320 的 150%
+    # 空狀態：沒有歌時展開畫面左上角不該寫「正在播放」
+    ctx, pg, cut, errs = await open_page(br, base, theme, w, h)
+    await pick_guild(pg)
+    await pg.evaluate("async () => { try { await API.stop(); } catch (e) {} }"); await pg.wait_for_timeout(1500)
+    await pg.evaluate("() => openNpView()"); await pg.wait_for_timeout(700)
+    REPORT["checks"][f"{tag}_np_empty_kicker"] = await pg.evaluate("() => document.querySelector('.np-kicker').textContent.trim() + ' / ' + document.getElementById('songTitle').textContent.trim()")
+    await shot(pg, f"{tag}_05_np_empty")
+    await ctx.close()
+    # 根字級 150%：文字要跟著變大（rem），版面不能爆
+    ctx, pg, cut, errs = await open_page(br, base, theme, w, h)
+    await ensure_playing(pg)
+    base_px = await pg.evaluate("() => [parseFloat(getComputedStyle(document.body).fontSize), parseFloat(getComputedStyle(document.getElementById('searchInput')).fontSize), parseFloat(getComputedStyle(document.querySelector('.list-item .item-title') || document.body).fontSize)]")
+    await pg.add_style_tag(content="html { font-size: 150% !important; }")
+    await pg.wait_for_timeout(400)
+    big_px = await pg.evaluate("() => [parseFloat(getComputedStyle(document.body).fontSize), parseFloat(getComputedStyle(document.getElementById('searchInput')).fontSize), parseFloat(getComputedStyle(document.querySelector('.list-item .item-title') || document.body).fontSize)]")
+    hscroll = await pg.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    REPORT["checks"][f"{tag}_root150_font_px"] = {"body/search/item 100%": base_px, "150%": big_px, "h_overflow_px": hscroll}
+    if hscroll > 1:
+        problem(f"{tag} 150% 字級出現橫向捲動 {hscroll}px")
+    await shot(pg, f"{tag}_06_root150_home")
+    if errs:
+        problem(f"{tag} 頁面錯誤：{errs[:3]}")
+    await ctx.close()
+
+
+
 AXE = next((p for p in ("/workspace/t16-work/node_modules/axe-core/axe.min.js", "/workspace/music-bot-ui-audit/axe.min.js") if os.path.exists(p)), None)
 
 

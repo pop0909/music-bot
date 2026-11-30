@@ -144,8 +144,8 @@ class ModeDescriptions(unittest.TestCase):
         expect = {
             "循環": "單曲：重複這首；全部：播過的放回佇列末",
             "隨機": "佇列播完後，從本地歌單隨機接著播",
-            "推薦": "佇列播完後，自動接相關歌曲",
-            "平衡": "讓每首歌音量差不多，切換後立即生效",
+            "自動推薦": "佇列播完後，自動接相關歌曲",
+            "音量平衡": "讓每首歌音量差不多，切換後立即生效",
             "睡眠": "時間到或播完這首後，停止播放並離開語音",
         }
         for label, desc in expect.items():
@@ -186,7 +186,7 @@ class TouchQueueButtons(unittest.TestCase):
 class CacheToken(unittest.TestCase):
     def test_new_unique_version(self):
         html = read("templates", "index.html")
-        self.assertIn("?v=20261130ux5", html)
+        self.assertIn("?v=20261130ux6", html)
         self.assertNotIn("20261122hard1", html)
 
 

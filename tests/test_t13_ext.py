@@ -189,7 +189,7 @@ class ImportableAndBili(unittest.TestCase):
 class ManifestAndScripts(unittest.TestCase):
     def test_version_permissions_and_commands(self):
         man = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(man["version"], "1.4.0")
+        self.assertEqual(man["version"], "1.4.1")
         self.assertEqual(set(man["permissions"]), {"storage", "contextMenus", "activeTab", "scripting"})
         hosts = set(man["host_permissions"])
         self.assertEqual(hosts, {

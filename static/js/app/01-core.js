@@ -310,8 +310,8 @@ function syncModeMenu() {
     const on = [];
     if (loop) on.push(`循環（${loop}）`);
     if (shuffle) on.push('隨機');
-    if (auto) on.push('推薦');
-    if (norm) on.push('平衡');
+    if (auto) on.push('自動推薦');
+    if (norm) on.push('音量平衡');
     if (_sleepShort) on.push(`睡眠（${_sleepShort}）`);
     btn.classList.toggle('has-on', on.length > 0);
     const tip = on.length ? `播放模式：已開 ${on.join('、')}` : '播放模式：全部關閉';

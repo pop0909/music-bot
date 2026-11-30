@@ -231,15 +231,15 @@
     wrap.id = BTN_ID;
     const add = document.createElement('button');
     add.type = 'button'; add.className = 'musbot-btn'; add.textContent = '🎵 加入機器人';
-    add.title = '加入 Discord 音樂機器人的佇列（Shift+點 = 下一首播）';
+    add.title = '加入 Discord 音樂機器人的佇列（Shift+點 = 排到下一首）';
     add.addEventListener('click', (e) => { e.stopPropagation(); send(e.shiftKey, add); });
     const nx = document.createElement('button');
-    nx.type = 'button'; nx.className = 'musbot-btn ghost'; nx.textContent = '下一首播';
+    nx.type = 'button'; nx.className = 'musbot-btn ghost'; nx.textContent = '排到下一首';
     nx.addEventListener('click', (e) => { e.stopPropagation(); send(true, nx); });
     const pk = document.createElement('button');
     pk.type = 'button'; pk.className = 'musbot-btn ghost musbot-pick'; pk.textContent = '📁 歌單';
     if (pk.setAttribute) pk.setAttribute('aria-haspopup', 'true');
-    pk.title = '加到我的個人歌單';
+    pk.title = '加到我的歌單';
     pk.addEventListener('click', (e) => { e.stopPropagation(); togglePicker(wrap, pk); });
     wrap.append(add, nx, pk);
     if (biliDesk) placeWrap(wrap, mount);

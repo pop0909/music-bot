@@ -16,7 +16,7 @@ const LIST_LINKS = [
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
-    for (const [id, title] of [['add', '加入音樂機器人'], ['next', '下一首播']]) {
+    for (const [id, title] of [['add', '加入音樂機器人'], ['next', '排到下一首']]) {
       chrome.contextMenus.create({ id: 'link-' + id, title, contexts: ['link'], targetUrlPatterns: PAGE_LINKS });
       chrome.contextMenus.create({ id: 'page-' + id, title, contexts: ['page', 'video'], documentUrlPatterns: PAGE_LINKS });
     }
