@@ -381,7 +381,7 @@ async def _open_stream(guild_id, flat_url, opened):
 def _start_playback(guild_id, vc, source, channel, flat_url, title, warm, advance, duration, thumbnail):
     """交給 Discord 播放並更新所有播放狀態（進度、歷史、預熱 / 預解析下一首）"""
     vol = volumes.get(guild_id, DEFAULT_VOLUME)
-    transformer = discord.PCMVolumeTransformer(source, volume=vol)
+    transformer = audio.make_volume(source, vol)
     volume_transformers[guild_id] = transformer
 
     def after_play(e):

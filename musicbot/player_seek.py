@@ -138,7 +138,7 @@ async def _primed_at(gid, stream_url, pos):
 
 def _swap_source(gid, vc, source):
     """換掉播放中的來源（AudioPlayer.set_source：同一個播放執行緒、同一個 after callback；注意它會順便 resume）"""
-    transformer = discord.PCMVolumeTransformer(source, volume=volumes.get(gid, DEFAULT_VOLUME))
+    transformer = audio.make_volume(source, volumes.get(gid, DEFAULT_VOLUME))
     old = vc.source
     vc.source = transformer
     volume_transformers[gid] = transformer

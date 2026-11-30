@@ -16,6 +16,7 @@ import os
 import threading
 
 import shlex
+import audioop
 import discord
 
 from .state import volume_transformers
@@ -33,6 +34,50 @@ SEEK_FADE_IN_SECONDS = 0.05   # 跳轉後只做極短淡入（避免爆音）
 # -rw_timeout 30 秒：輸入端 30 秒拿不到資料就報錯（重連 / 結束），不會無限期卡住變成靜音（2026-11-05 後段斷流）
 RECONNECT_OPTIONS = "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -multiple_requests 1 -rw_timeout 30000000"
 PRIME_TIMEOUT = 35.0   # 冷啟動連續 403 時分段代理可能多次 yt-dlp 重解析，15 秒不夠
+
+# 音量 >100% 的防爆音限幅器：PCMVolumeTransformer 直接乘倍數，dynaudnorm 已把峰值推到 0.9，
+# 開到 200% 時大量取樣被硬切（削波 = 刺耳破音）。改成每個 20ms 音框先量峰值，
+# 乘上去會超過上限就只乘到剛好不超過（立即壓），之後每格最多回升 LIMIT_RELEASE_DB 慢慢放開。
+# 音量 <=100% 時跟原本完全一樣（只做一次 audioop.mul），全部用 audioop（C 實作），CPU 幾乎不變
+LIMIT_PEAK = int(32767 * 0.97)      # 約 -0.26 dBFS
+LIMIT_RELEASE_DB = 0.25             # 每 20ms 最多回升 0.25 dB（約 12.5 dB/秒）
+_RELEASE = 10 ** (LIMIT_RELEASE_DB / 20)
+_REAL_PCMVT = discord.PCMVolumeTransformer
+
+
+class LimitedVolumeTransformer(discord.PCMVolumeTransformer):
+    """PCMVolumeTransformer + 音量 >100% 時的峰值限幅（不削波）"""
+
+    def __init__(self, original, volume=1.0):
+        super().__init__(original, volume=volume)
+        self._gain = None      # 目前實際套用的倍數（限幅中會小於 volume）
+
+    def read(self):
+        ret = self.original.read()
+        return limit_frame(self, ret)
+
+
+def limit_frame(st, ret):
+    """對一格 16-bit PCM 套用 st.volume（>1 時限幅）；st._gain 存目前倍數"""
+    v = min(st.volume, 2.0)
+    if v <= 1.0 or not ret:
+        st._gain = v
+        return audioop.mul(ret, 2, v) if ret else ret
+    peak = audioop.max(ret, 2)
+    want = v if peak * v <= LIMIT_PEAK else LIMIT_PEAK / peak
+    g = st._gain if st._gain is not None else want
+    g = want if want < g else min(want, g * _RELEASE)
+    st._gain = g
+    return audioop.mul(ret, 2, g)
+
+
+def make_volume(source, volume):
+    """建立音量控制器；測試把 discord.PCMVolumeTransformer 換成假的時就沿用假的"""
+    cls = discord.PCMVolumeTransformer
+    if cls is _REAL_PCMVT:
+        cls = LimitedVolumeTransformer
+    return cls(source, volume=volume)
+
 
 normalize_guilds = {}   # guild_id: bool
 _fading = {}            # guild_id: True（淡出進行中）
