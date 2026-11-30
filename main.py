@@ -69,6 +69,11 @@ if __name__ == "__main__":
         signal.signal(signal.SIGTERM, _on_term)
     except (ValueError, AttributeError):
         pass
+    from musicbot import sdnotify
+
+    def _loop():
+        return getattr(client, "loop", None)      # 還沒開始連線時 discord.py 會丟例外 → 當成還在啟動
+    sdnotify.start(_loop)            # 只在 systemd 有設 WatchdogSec 時才會動
     try:
         run_bot()
     except (KeyboardInterrupt, SystemExit):

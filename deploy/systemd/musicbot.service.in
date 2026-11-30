@@ -26,6 +26,9 @@ Restart=on-failure
 RestartSec=30
 TimeoutStartSec=300
 TimeoutStopSec=20
+# 事件迴圈卡死 5 分鐘（播放 / 指令 / 面板全沒反應）→ 自動重啟；bot 每 30 秒回報一次（musicbot/sdnotify.py）
+WatchdogSec=300
+NotifyAccess=main
 KillMode=mixed
 SyslogIdentifier=musicbot
 NoNewPrivileges=yes
