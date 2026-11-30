@@ -98,13 +98,13 @@
                             <dt>主連線延遲</dt><dd data-k="latency">…</dd>
                             <dt>語音延遲</dt><dd data-k="vlatency">…</dd>
                             <dt>已執行</dt><dd data-k="uptime">…</dd>
-                            <dt>CPU</dt><dd data-k="cpu">…</dd>
-                            <dt>記憶體</dt><dd data-k="mem">…</dd>
+                            {% if me.owner %}<dt>CPU</dt><dd data-k="cpu">…</dd>
+                            <dt>記憶體</dt><dd data-k="mem">…</dd>{% endif %}
                             <dt>連線</dt><dd data-k="guilds">…</dd>
-                            <dt>yt-dlp</dt><dd data-k="ytdlp">…</dd>
+                            {% if me.owner %}<dt>yt-dlp</dt><dd data-k="ytdlp">…</dd>{% endif %}
                             <dt>Cookies</dt><dd data-k="cookies">…</dd>
                             <dt>音質</dt><dd data-k="bitrate">…</dd>
-                            <dt>ffmpeg</dt><dd data-k="ffmpeg">…</dd>
+                            {% if me.owner %}<dt>ffmpeg</dt><dd data-k="ffmpeg">…</dd>{% endif %}
                         </dl>
                         {% if me.owner %}<button class="btn-sm update-btn" id="btnUpdate" type="button"><i class="fas fa-arrows-rotate"></i> 更新 yt-dlp 並重啟</button>
                         <p class="update-msg" id="updateMsg"></p>{% endif %}

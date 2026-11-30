@@ -56,3 +56,28 @@ class ImportWorkers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SystemOwnerOnly(Base):
+    def test_friend_sees_only_public_fields(self):
+        from musicbot import webapi, sysinfo
+        fake = {"uptime": 5, "latency_ms": 40, "voice_latency_ms": 20, "ready": True, "guilds": 1, "voice": 1,
+                "playing": 1, "ytdlp": "2026.11", "ffmpeg": {"ok": True, "version": "7"}, "python": "3.14",
+                "systemd": True, "update": {"result": {"detail": "pip stderr"}}, "cpu": 3, "mem_used": 1,
+                "mem_total": 2, "proc_rss": 1,
+                "cookies": {"configured": True, "session_ok": True, "warning": "w", "expiry": {"days_left": 3}}}
+        m, tok = self.friend("阿華")
+        self.login(tok)
+        with mock.patch.object(sysinfo, "status", lambda gid=None: {**fake, "cookies": dict(fake["cookies"])}):
+            d = self.get("/api/system").get_json()
+            self.assertEqual(set(d), set(webapi.flask_app.view_functions["api_system"].__globals__["SYSTEM_PUBLIC_FIELDS"]) | {"cookies"})
+            self.assertEqual(d["cookies"], {"configured": True, "session_ok": True})
+            html = self.get("/").get_data(as_text=True)
+            self.assertNotIn('data-k="ytdlp"', html)
+            self.assertNotIn('data-k="cpu"', html)
+            c2 = self.client()
+            self.login(__import__("test_webauth").OWN, c=c2)
+            d = self.get("/api/system", c=c2).get_json()
+            self.assertEqual(d["ytdlp"], "2026.11")
+            self.assertIn("expiry", d["cookies"])
+            self.assertIn('data-k="ytdlp"', self.get("/", c=c2).get_data(as_text=True))

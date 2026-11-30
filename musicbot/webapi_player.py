@@ -154,9 +154,16 @@ def api_system():
     from . import sysinfo
     data = sysinfo.status(request.args.get("guild_id", 0, type=int) or None)
     u = getattr(g, "panel_user", None) or {}
-    if not u.get("owner") and isinstance(data.get("cookies"), dict):
-        data["cookies"].pop("expiry", None)     # cookies 到期日只給擁有者看
+    if not u.get("owner"):
+        # 朋友只看得到「在不在線、延遲、執行多久、幾個語音」；版本號、主機 CPU / 記憶體、更新結果（含 pip 輸出）、
+        # cookies 到期日 / 警告只給擁有者（版本號等於告訴別人有哪些已知漏洞可打）
+        ck = data.get("cookies") if isinstance(data.get("cookies"), dict) else {}
+        data = {k: data[k] for k in SYSTEM_PUBLIC_FIELDS if k in data}
+        data["cookies"] = {"configured": bool(ck.get("configured")), "session_ok": bool(ck.get("session_ok"))}
     return jsonify(data)
+
+
+SYSTEM_PUBLIC_FIELDS = ("uptime", "latency_ms", "voice_latency_ms", "ready", "guilds", "voice", "playing")
 
 
 @flask_app.route("/api/system/update", methods=["POST"])
