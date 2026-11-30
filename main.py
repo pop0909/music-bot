@@ -16,6 +16,10 @@
 """
 import threading
 
+# 記憶體：一開始就限制 glibc malloc arena 數量（要在開任何執行緒之前；Windows / macOS 自動略過），見 musicbot/memtrim.py
+from musicbot import memtrim as _memtrim
+_ARENA_MAX = _memtrim.configure()
+
 # 先 import bot（建立 client），再 import commands（註冊 slash 指令）
 from musicbot.bot import run as run_bot, client
 from musicbot import commands as _commands  # noqa: F401 — 觸發指令註冊
@@ -28,6 +32,8 @@ if __name__ == "__main__":
     log.info("=" * 30)
     log.info("Music Bot V6 啟動中...")
     log.info("=" * 30)
+    if _ARENA_MAX:
+        log.info(f"[記憶體] malloc arena 上限 {_ARENA_MAX}（閒置時會把用不到的記憶體還給系統）")
 
     # 載入歌單
     load_local_playlist()

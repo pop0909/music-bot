@@ -73,6 +73,7 @@ Windows 也可直接在專案根目錄使用已建立的虛擬環境或系統 Py
 | `SYNC_GUILD_ID` | slash 指令要同步的伺服器 ID；設 `0` 則不做這個同步 |
 | `QUEUE_MAX` | 單一伺服器佇列上限 |
 | `IDLE_SLEEP_MINUTES` | 沒人聽時進入休眠的分鐘數 |
+| `MEM_ARENA_MAX` | （Linux）malloc arena 上限，預設 `2`；設 `0` 則用 glibc 預設（閒置記憶體會比較高） |
 | `AUTOPLAY_DEFAULT` | 設 `1` 則自動推薦接歌預設開啟 |
 | `AUDIO_NORMALIZE` | 設 `0` 則音量平衡預設關閉（否則預設開啟） |
 | `BACKUP_INTERVAL_DAYS` | 自動備份間隔（天） |

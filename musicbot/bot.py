@@ -37,6 +37,8 @@ async def on_ready():
     from . import sysinfo, idlesleep
     sysinfo.start_presence()
     idlesleep.start()
+    from . import memtrim
+    memtrim.start()                 # 完全閒置（沒有語音連線）時 gc + malloc_trim，把記憶體還給系統
 
     global _synced_once
     if _synced_once:
