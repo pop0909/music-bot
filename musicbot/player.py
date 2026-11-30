@@ -189,6 +189,10 @@ async def _play_next_locked(guild_id, channel=None):
         if voice_clients.get(guild_id) is not vc or not vc.is_connected() or vc.is_playing() or vc.is_paused():
             # 預熱期間被按了停止 / 離開語音 / 別的路徑已開播 → 放棄這次
             source.cleanup()
+            if voice_clients.get(guild_id) is vc and vc.is_connected() and (vc.is_playing() or vc.is_paused()):
+                # 別的路徑（恢復播放 / 跳轉）已在播：這首還沒播 → 放回佇列最前面，不要吃掉
+                # （被停止 / 離開時佇列本來就清空了，不放回去）
+                _put_back(guild_id, flat_url, title, replay)
             return
         _start_playback(guild_id, vc, source, channel, flat_url, title, warm, advance, duration, thumbnail)
         await _post_now_playing_panel(guild_id, channel, title)
@@ -295,6 +299,16 @@ def _take_next_song(guild_id, replay):
     title = clean_str(title)
     loop_current[guild_id] = (flat_url, title)
     return flat_url, title
+
+
+def _put_back(guild_id, flat_url, title, replay):
+    """把剛取出、沒播成的歌放回佇列最前面（單曲循環重播的不在佇列裡 → 不放）；全部循環時先拿掉剛接到尾端的那份"""
+    if replay is not None:
+        return
+    q = queues.setdefault(guild_id, [])
+    if loop_modes.get(guild_id) == "all" and q and q[-1][0] == flat_url:
+        q.pop()
+    q.insert(0, (flat_url, title))
 
 
 async def _open_stream(guild_id, flat_url, opened):
@@ -451,11 +465,7 @@ async def _on_play_error(guild_id, channel, vc, e, flat_url, title, replay, sour
         # YouTube 機器人驗證：換下一首也一樣會被擋 → 不計入失敗次數、不自動重試（避免洗版），
         # 把這首放回佇列最前面，設定好 cookies 後按播放即可續播
         prefetch.forget(guild_id, flat_url)
-        if replay is None:
-            q = queues.setdefault(guild_id, [])
-            if loop_modes.get(guild_id) == "all" and q and q[-1][0] == flat_url:
-                q.pop()             # 剛接到尾端的那份拿掉，改放回最前面
-            q.insert(0, (flat_url, title))
+        _put_back(guild_id, flat_url, title, replay)
         loop_current.pop(guild_id, None)
         is_playing_state[guild_id] = False
         is_paused_state[guild_id] = False
