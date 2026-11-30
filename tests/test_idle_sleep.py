@@ -97,7 +97,8 @@ if __name__ == "__main__":
 class RestartResume(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         reset()
-        self.tmp = os.path.join(os.path.dirname(__file__), "_vs_test.json")
+        import tempfile
+        fd, self.tmp = tempfile.mkstemp(prefix="vs_test_", suffix=".json"); os.close(fd)   # 每次不同名：平行 / 重跑不互撞
         self.p = mock.patch.object(idlesleep, "SESSION_FILE", self.tmp); self.p.start()
         self.g = Guild(); self.g.name = "g"
         self.ch = Channel(5, self.g); self.ch.members = [M(False)]

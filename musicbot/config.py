@@ -27,6 +27,9 @@ logging.getLogger("discord.gateway").setLevel(logging.WARNING)
 logging.getLogger("discord.http").setLevel(logging.WARNING)
 
 load_dotenv()
+from . import testguard as _testguard        # noqa: E402
+if _testguard.enabled_by_env():
+    _testguard.install()     # 單元測試：不連外網、暫存資料檔（正式 token 不會是 test-dummy）
 DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
 if not DISCORD_TOKEN:
     raise ValueError("找不到 DISCORD_TOKEN！請在 .env 檔案中設定")
