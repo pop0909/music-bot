@@ -81,3 +81,42 @@ class PureThemes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DarkGlow(unittest.TestCase):
+    """純黑底 + 淡光暈（讓假玻璃看得出來）：底色仍是 #000，光暈是一層固定、靜態、便宜的偽元素，只在深色"""
+    @classmethod
+    def setUpClass(cls):
+        cls.css = src("static", "css", "style.css")
+        i = cls.css.index('html:not([data-theme="light"]) body::before {')
+        cls.rule = cls.css[i:cls.css.index("}", i)]
+
+    def test_base_stays_black(self):
+        self.assertIn("--bg: #000000;", block(self.css, ":root {\n    /* 純黑主題"))
+
+    def test_glow_layer_static_and_cheap(self):
+        r = self.rule
+        self.assertIn("position: fixed", r)
+        self.assertIn("z-index: -1", r)
+        self.assertIn("pointer-events: none", r)
+        self.assertIn("transform: translateZ(0)", r)          # 自己一個合成層：捲動不重畫
+        self.assertEqual(r.count("radial-gradient("), 2)
+        for bad in ("animation", "transition", "backdrop-filter", "filter:", "background-attachment"):
+            self.assertNotIn(bad, r)
+
+    def test_glow_low_alpha_dark_only(self):
+        a = re.search(r"--glow-a: rgba\(255, 46, 151, ([\d.]+)\)", self.css)
+        b = re.search(r"--glow-b: rgba\(0, 229, 255, ([\d.]+)\)", self.css)
+        self.assertLessEqual(float(a.group(1)), .15)
+        self.assertLessEqual(float(b.group(1)), .12)
+        self.assertNotIn('html[data-theme="light"] body::before', self.css)
+        self.assertNotIn("html.low-power body::before", self.css)   # 靜態一層，低效能也保留（零成本）
+
+    def test_faint_aa_over_brightest_glow_on_card(self):
+        # 光暈最亮處（粉色中心，13% 疊在黑上）再疊卡片 4% 白：--faint 仍要 ≥ 4.5
+        dark = block(self.css, ":root {\n    /* 純黑主題")
+        faint = hex_rgb(re.search(r"--faint:\s*(#[0-9a-fA-F]{6})", dark).group(1))
+        a = float(re.search(r"--glow-a: rgba\(255, 46, 151, ([\d.]+)\)", self.css).group(1))
+        glow = [c * a for c in (255, 46, 151)]
+        card = [c * .04 + g * .96 for c, g in zip((255, 255, 255), glow)]
+        self.assertGreaterEqual(ratio(faint, card), 4.5)

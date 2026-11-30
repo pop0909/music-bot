@@ -1,5 +1,5 @@
 """PR-UX 改前 / 改後截圖 + 行為檢查（本機 sim.py；所有外網含 discord.com / YouTube / ytimg 一律攔掉）。
-用法：python tools/shot_ux_pr.py <pr1|pr2|pr3|pr5|pr6|pr7|pr8> <輸出資料夾> [專案根目錄（預設本檔所在的專案；拍「改前」時指向舊版工作樹）]
+用法：python tools/shot_ux_pr.py <pr1|pr2|pr3|pr5|pr6|pr7|pr8|pr9> <輸出資料夾> [專案根目錄（預設本檔所在的專案；拍「改前」時指向舊版工作樹）]
 深色 / 淺色 × 1440 / 390（pr2 再加 320）。結果寫進 <輸出資料夾>/report.json；有問題結束碼 1。"""
 import asyncio
 import json
@@ -297,7 +297,9 @@ def trace_cost(raw):
                 tot[n] += (t - s) / 1000; end = t
             elif t > end:
                 tot[n] += (t - end) / 1000; end = t
-    return {k: round(v, 1) for k, v in tot.items()}
+    res = {k: round(v, 1) for k, v in tot.items()}
+    res["paint_events"] = sum(1 for e in ev if e.get("name") == "Paint" and e.get("ph") in ("X", "B"))
+    return res
 
 
 async def perf_run(pg, ctx, br=None):
@@ -374,6 +376,72 @@ async def scene_pr7(br, base, theme, w, h):
         await pg2.wait_for_timeout(1200)
         REPORT["checks"][f"{tag}_blur_reduced_motion"] = await pg2.evaluate(BLUR_PROBE)
         await ctx2.close()
+
+
+
+GLOW_CONTRAST = """() => {
+  const cs = getComputedStyle(document.documentElement);
+  const parse = (s) => { const d = document.createElement('div'); d.style.color = s.trim(); document.body.appendChild(d);
+    const m = getComputedStyle(d).color.match(/[\\d.]+/g).map(Number); d.remove(); return m; };
+  const over = (fg, bg) => { const a = fg.length > 3 ? fg[3] : 1; return [0, 1, 2].map(i => fg[i] * a + bg[i] * (1 - a)); };
+  const lum = (c) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return +((Math.max(x, y) + .05) / (Math.min(x, y) + .05)).toFixed(2); };
+  const bg = parse(cs.getPropertyValue('--bg'));
+  const ga = cs.getPropertyValue('--glow-a'), gb = cs.getPropertyValue('--glow-b');
+  const spots = {};
+  // 最亮的點 = 光暈中心（完整透明度）；兩個中心不重疊，再保守地把兩個疊在一起也算一次
+  if (ga) spots.pink_center = over(parse(ga), bg);
+  if (gb) spots.cyan_center = over(parse(gb), bg);
+  // 整個畫面取樣（跟 CSS 同樣的兩個橢圓：60×45vmax @ 12% -8%、55×45vmax @ 100% 105%，70% 處淡到透明），找最亮的一點
+  if (ga && gb) {
+    const W = innerWidth, H = innerHeight, vm = Math.max(W, H), A = parse(ga), B = parse(gb);
+    const al = (x, y, cx, cy, rx, ry, a) => a * Math.max(0, 1 - Math.hypot((x - cx) / rx, (y - cy) / ry) / .7);
+    let best = bg, bl = lum(bg);
+    for (let x = 0; x <= W; x += W / 60) for (let y = 0; y <= H; y += H / 60) {
+      let c = over([A[0], A[1], A[2], al(x, y, .12 * W, -.08 * H, .6 * vm, .45 * vm, A[3])], bg);
+      c = over([B[0], B[1], B[2], al(x, y, W, 1.05 * H, .55 * vm, .45 * vm, B[3])], c);
+      if (lum(c) > bl) { bl = lum(c); best = c; }
+    }
+    spots.brightest_in_viewport = best;
+  }
+  const card = c => over(parse(cs.getPropertyValue('--glass')), c);
+  const out = { glow_layer: getComputedStyle(document.body, '::before').backgroundImage !== 'none', spots: {} };
+  for (const [k, c] of Object.entries(spots)) {
+    out.spots[k] = { rgb: c.map(Math.round) };
+    for (const v of ['--text', '--sub', '--faint', '--accent'])
+      out.spots[k][v] = { on_glow: ratio(over(parse(cs.getPropertyValue(v)), c), c), on_card_over_glow: ratio(over(parse(cs.getPropertyValue(v)), card(c)), card(c)) };
+  }
+  return out; }"""
+
+
+async def scene_pr9(br, base, theme, w, h):
+    """純黑主題淡光暈：首頁、展開畫面、編輯對話框；光暈最亮處的文字對比；4× 節流合成成本（光暈有 vs 無）"""
+    tag = f"{theme}_{w}"
+    ctx, pg, cut, errs = await open_page(br, base, theme, w, h)
+    await ensure_playing(pg)
+    for i in range(8):
+        await pg.evaluate(f"() => API.queueAdd('https://www.youtube.com/watch?v=G{i:010d}', '捲動用 {i}')")
+    await pg.wait_for_timeout(800)
+    REPORT["checks"][f"{tag}_glow_contrast"] = await pg.evaluate(GLOW_CONTRAST)
+    await shot(pg, f"{tag}_01_home")
+    await pg.evaluate("() => openNpView()"); await pg.wait_for_timeout(800)
+    await shot(pg, f"{tag}_02_np_open")
+    await pg.evaluate("() => closeNpView()"); await pg.wait_for_timeout(500)
+    first = await pg.query_selector("#playlistList .list-item .btn-edit")
+    if first:
+        await first.click(); await pg.wait_for_timeout(600)
+        await shot(pg, f"{tag}_03_edit_modal")
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
+    if w >= 1024:
+        on = await perf_run(pg, ctx, br)
+        await pg.add_style_tag(content="body::before { display: none !important; } .np-view { background-image: none !important; }")
+        await pg.wait_for_timeout(300)
+        off = await perf_run(pg, ctx, br)
+        REPORT["checks"][f"{tag}_perf_4x"] = {"glow": on, "no_glow": off}
+        # 捲動時有沒有重畫光暈：開 paint flashing 不好量 → 用 layer 數 + 主執行緒 Paint 事件數比對（上面 thread_ms 已含）
+    if errs:
+        problem(f"{tag} 頁面錯誤：{errs[:3]}")
+    await ctx.close()
 
 
 
@@ -613,7 +681,7 @@ async def main():
             if os.getenv("UXSHOT_QUICK"):   # 除錯用：UXSHOT_QUICK=320 只拍深色 320
                 q = os.getenv("UXSHOT_QUICK")
                 sizes = [x for x in sizes if str(x[0]) == q] or sizes[:1]
-            for theme in (("dark",) if os.getenv("UXSHOT_QUICK") else ("dark", "light")):
+            for theme in (("dark",) if (os.getenv("UXSHOT_QUICK") or PR == "pr9") else ("dark", "light")):
                 for w, h in sizes:
                     await globals()["scene_" + PR](br, base, theme, w, h)
             if PR == "pr1":
