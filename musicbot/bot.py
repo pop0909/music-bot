@@ -162,7 +162,8 @@ async def on_guild_remove(guild):
     try:
         from . import idlesleep
         idlesleep.asleep.pop(gid, None)
-        idlesleep.saved.pop(gid, None)
+        if idlesleep.saved.pop(gid, None) is not None:
+            idlesleep.persist_saved()
     except Exception:
         pass
     t = (_st.sleep_timers.get(gid) or {}).get("task")

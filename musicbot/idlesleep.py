@@ -57,7 +57,8 @@ def all_asleep():
 def saved_info(gid):
     s = saved.get(gid)
     if not s or time.time() - s["ts"] > SAVE_TTL:
-        saved.pop(gid, None)
+        if saved.pop(gid, None) is not None:
+            persist_saved()
         return None
     return {"count": len(s["queue"]), "title": s["queue"][0][1] if s["queue"] else None,
             "position": int(s.get("position") or 0), "ts": int(s["ts"])}
@@ -100,6 +101,7 @@ async def go_to_sleep(gid, guild, reason="閒置"):
     if q:
         saved[gid] = {"queue": q, "position": pos, "ts": time.time(), "loop_mode": loop_modes.get(gid),
                       "channel": dict(current_voice_channel.get(gid) or {})}
+        persist_saved()
     await leave_voice(gid, guild)
     clear_session(gid)          # 休眠 = 刻意離開，重啟後不要自動回去
     asleep[gid] = {"since": time.time(), "reason": reason}
@@ -127,6 +129,8 @@ def wake(gid, reason=""):
 async def restore(gid, play=True):
     """把休眠前的佇列放回去（接在目前佇列前面），play=True 時從上次的位置開始播"""
     s = saved.pop(gid, None)
+    if s is not None:
+        persist_saved()
     if not s or time.time() - s["ts"] > SAVE_TTL:
         return {"status": "error", "message": "沒有可恢復的佇列"}
     from .webcore import ensure_voice_connected
@@ -142,6 +146,7 @@ async def restore(gid, play=True):
     vc = await ensure_voice_connected(gid)
     if not vc:
         saved[gid] = s
+        persist_saved()
         return {"status": "error", "message": "無法加入語音頻道"}
     started = False
     if play and not vc.is_playing() and not vc.is_paused():
@@ -249,10 +254,70 @@ def clear_session(gid):
         with open(SESSION_FILE, encoding="utf-8") as f:
             data = json.load(f)
         if data.get("guilds", {}).pop(str(gid), None) is not None:
-            with open(SESSION_FILE, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False)
+            from .jsonfile import write_atomic
+            write_atomic(SESSION_FILE, data)
     except Exception:
         pass
+
+
+# ---------- 休眠佇列存檔（重啟 / 部署後網頁的「繼續播放」還在） ----------
+SAVED_FILE = os.getenv("MUSICBOT_SLEEP_FILE") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "sleep_saved.json")
+
+
+def persist_saved():
+    """把 saved（休眠時記下的佇列）原子寫到磁碟；saved 有任何變動就呼叫（很少發生，直接寫）"""
+    try:
+        now = time.time()
+        out = {}
+        for gid, s in list(saved.items()):
+            if not s or now - float(s.get("ts") or 0) > SAVE_TTL:
+                continue
+            out[str(gid)] = {"queue": [[u, t] for u, t in s.get("queue") or []],
+                             "position": float(s.get("position") or 0), "ts": float(s["ts"]),
+                             "loop_mode": s.get("loop_mode"), "channel": dict(s.get("channel") or {})}
+        from .jsonfile import write_atomic
+        write_atomic(SAVED_FILE, {"v": 1, "guilds": out})
+    except Exception as e:
+        log.warning(f"[休眠] 佇列存檔失敗：{e}")
+
+
+def load_saved():
+    """啟動時讀回休眠佇列（6 小時內的）；格式錯的紀錄略過。不覆蓋記憶體裡已有的。回傳讀回幾個伺服器"""
+    import json
+    try:
+        with open(SAVED_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return 0
+    except Exception as e:
+        log.warning(f"[休眠] 讀取休眠佇列失敗（略過）：{e}")
+        return 0
+    guilds = data.get("guilds") if isinstance(data, dict) else None
+    if not isinstance(guilds, dict):
+        return 0
+    now = time.time()
+    n = 0
+    for gid_s, s in guilds.items():
+        try:
+            gid = int(gid_s)
+            ts = float(s["ts"])
+            if now - ts > SAVE_TTL or gid in saved:
+                continue
+            q = [(str(x[0]), str(x[1])[:200]) for x in (s.get("queue") or [])
+                 if isinstance(x, (list, tuple)) and len(x) >= 2 and isinstance(x[0], str) and x[0]]
+            if not q:
+                continue
+            ch = s.get("channel") if isinstance(s.get("channel"), dict) else {}
+            lm = s.get("loop_mode") if s.get("loop_mode") in ("none", "one", "all") else None
+            saved[gid] = {"queue": q, "position": max(0.0, float(s.get("position") or 0)), "ts": ts,
+                          "loop_mode": lm, "channel": dict(ch)}
+            n += 1
+        except (TypeError, ValueError, KeyError, AttributeError):
+            continue
+    if n:
+        log.info(f"[休眠] 讀回 {n} 個伺服器的休眠佇列（網頁可「繼續播放」）")
+    return n
 
 
 async def resume_after_restart():
@@ -260,6 +325,7 @@ async def resume_after_restart():
     import json
     from .bot import client
     from .player import connect_voice
+    load_saved()             # 休眠中的佇列（重啟前就休眠的伺服器）
     try:
         with open(SESSION_FILE, encoding="utf-8") as f:
             data = json.load(f)
@@ -298,8 +364,9 @@ async def resume_after_restart():
                 pos = max(0.0, float(info.get("position") or 0))
             except (TypeError, ValueError):
                 pos = 0.0
-            saved[gid] = {"queue": q, "position": pos,
+            saved[gid] = {"queue": q, "position": pos, "loop_mode": loop_modes.get(gid),
                           "ts": time.time(), "channel": {"id": ch.id, "name": ch.name}}
+            persist_saved()
         if not humans:
             log.info(f"[語音續播] {ch.name} 沒有人，不自動加入（佇列保留，可在網頁恢復）")
             asleep[gid] = {"since": time.time(), "reason": "重啟時頻道沒人"}

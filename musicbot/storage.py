@@ -18,6 +18,8 @@ def _atomic_write_lines(path, items):
         for s in items:
             url = _one_line(s["url"]).replace(" ", "%20")
             f.write(f"{url} {_one_line(s['title'])}\n")
+        f.flush()
+        os.fsync(f.fileno())      # 斷電時不會換上一個還沒真的寫進磁碟的空檔
     os.replace(tmp, path)
 
 

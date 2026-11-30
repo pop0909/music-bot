@@ -121,9 +121,8 @@ def playback_failed(guild_id, fails, last_error=""):
 # ---------- 啟動／關閉紀錄 ----------
 def _write_exit(data):
     try:
-        os.makedirs(os.path.dirname(EXIT_FILE), exist_ok=True)
-        with open(EXIT_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
+        from .jsonfile import write_atomic
+        write_atomic(EXIT_FILE, data)       # 關機時寫：非原子寫入當機會留下半個檔，下次啟動誤判原因
     except Exception as e:
         log.warning(f"[通知] 寫入 {EXIT_FILE} 失敗：{e}")
 
