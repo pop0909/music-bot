@@ -26,4 +26,4 @@ waitress>=3.0,<4.0
 python-dotenv>=1.0
 
 # 網頁面板狀態頁（CPU / 記憶體）
-psutil>=5.9
+psutil>=7.2.2
