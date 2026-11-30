@@ -35,6 +35,12 @@ def cookie_file(login=True, exp=FUTURE, header="# Netscape HTTP Cookie File", cr
 
 
 class Fixture(unittest.TestCase):
+    def assertMode0600(self, mode):
+        # Windows 沒有 POSIX 權限位元（chmod 只能設唯讀，讀回來是 0o666）→ 只在 POSIX 檢查
+        if os.name == "nt":
+            return
+        self.assertEqual(mode, 0o600)
+
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, True)
@@ -142,7 +148,7 @@ class Replace(Fixture):
         os.chmod(self.master, 0o644)
         cookieupload.replace_master("# Netscape HTTP Cookie File\nnew\n", self.master)
         self.assertEqual(self.master_text(), "# Netscape HTTP Cookie File\nnew\n")
-        self.assertEqual(stat.S_IMODE(os.stat(self.master).st_mode), 0o600)
+        self.assertMode0600(stat.S_IMODE(os.stat(self.master).st_mode))
         self.assertEqual(os.listdir(self.dir), ["cookies.txt"])
 
     def test_failed_replace_keeps_master(self):
@@ -163,12 +169,12 @@ class Flow(Fixture):
             j = self.wait_job()
         self.assertTrue(j["ok"]); self.assertTrue(j["replaced"])
         self.assertIn(f"LOGIN_INFO\t{SECRET}-login", self.master_text())
-        self.assertEqual(stat.S_IMODE(os.stat(self.master).st_mode), 0o600)
+        self.assertMode0600(stat.S_IMODE(os.stat(self.master).st_mode))
         rs.assert_called_once()
         # 測試用的是 0600 暫存複本，不是主檔；結束後暫存檔都刪掉
         path, mode, content = self.tested[0]
         self.assertNotEqual(os.path.abspath(path), os.path.abspath(self.master))
-        self.assertEqual(mode, 0o600)
+        self.assertMode0600(mode)
         self.assertIn("LOGIN_INFO", content)
         self.assertEqual(glob.glob(os.path.join(self.tmpdir, "musicbot-upload-*")), [])
         # 熱更新：yt-dlp 的執行時複本馬上是新內容
