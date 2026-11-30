@@ -208,6 +208,7 @@ function showToast(msg, type = 'success', opts = null) {
 // 加入佇列的結果提示：排在第幾首 / 即將播放（後端舊版沒有 position 時退回一般訊息）
 function toastAdded(r, title) {
     if (r && r.status === 'duplicate') { showToast(`⚠️ ${r.message || '這首歌已在佇列中'}`, 'warning'); return; }
+    if (r && r.status === 'pending') { showToast(`⏳ ${r.message}`, 'info', { ms: 4000 }); return; }
     if (!r || (r.status !== 'added' && r.status !== 'ok')) { showToast((r && r.message) || '加入失敗', 'error'); return; }
     if (r.starts_now) showToast(`▶ 即將播放：${title}`, 'success');
     else if (r.position) showToast(`✅ 已加入，排在第 ${r.position} 首：${title}`, 'success');

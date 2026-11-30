@@ -16,6 +16,7 @@ from .utils import clean_str, song_url_error, safe_title, SEARCH_QUERY_MAX, SEAR
 from . import ytdl
 from .state import queue_skip_message
 from .webcore import web_add_to_queue, web_play_all
+from .webcore import is_pending, pending_json
 from .webapi import flask_app
 from . import webapi as _w
 
@@ -99,6 +100,8 @@ def api_playlist_play():
         return jsonify({"status": "error", "message": "無效索引"}), 400
     song = pl[index]
     result = _w.run_async(web_add_to_queue(gid, song["url"], song["title"], actor=_w._actor()))
+    if is_pending(result):
+        return jsonify(pending_json()), 202
     if not result:
         return jsonify({"status": "error", "message": "加入失敗"})
     if result.get("full") or result.get("invalid"):
@@ -120,6 +123,8 @@ def api_playlist_play_all():
     if shuffle: random.shuffle(songs)
     stats = {}
     count = _w.run_async(web_play_all(gid, songs, stats=stats, actor=_w._actor(), label="本地歌單"))
+    if is_pending(count):
+        return jsonify(pending_json()), 202
     skipped = stats.get("full_skipped", 0)
     return jsonify({"status": "ok", "count": count or 0, "full_skipped": skipped, "message": queue_skip_message(skipped)})
 

@@ -42,8 +42,36 @@ def _vc_json(vc):
         d["id"] = str(d["id"])
     return d
 
-def run_async(coro):
-    """從任何執行緒安全地排程 Discord 協程"""
+class _Pending:
+    """run_async 等太久：操作還在背景做（沒有取消，避免做一半），結果之後透過即時更新反映。
+    當成 False（舊呼叫端照舊視為「沒有結果」），要給使用者看的地方用 is_pending() 判斷"""
+    __slots__ = ()
+
+    def __bool__(self):
+        return False
+
+    def __repr__(self):
+        return "PENDING"
+
+
+PENDING = _Pending()
+PENDING_MESSAGE = "還在處理中（連線語音或解析比較慢），完成後畫面會自動更新，不用重按"
+RUN_ASYNC_TIMEOUT = 15
+
+
+def is_pending(r):
+    return r is PENDING
+
+
+def pending_json():
+    return {"status": "pending", "code": "timeout", "message": PENDING_MESSAGE}
+
+
+def run_async(coro, timeout=None):
+    """從任何執行緒安全地排程 Discord 協程。逾時回傳 PENDING（協程繼續在背景跑完，不取消）"""
+    import concurrent.futures
+    name = getattr(coro, "__qualname__", None) or getattr(coro, "__name__", None) or repr(coro)
+
     def _close():
         if inspect.iscoroutine(coro):
             coro.close()
@@ -53,9 +81,27 @@ def run_async(coro):
         return None
     try:
         future = asyncio.run_coroutine_threadsafe(coro, client.loop)
-        return future.result(timeout=15)
     except Exception as e:
-        log.error(f"run_async error: {e}")
+        _close()
+        log.error(f"run_async error（{name}）：{e!r}")
+        return None
+    t = RUN_ASYNC_TIMEOUT if timeout is None else timeout
+    try:
+        return future.result(timeout=t)
+    except concurrent.futures.TimeoutError:
+        log.warning(f"[網頁] {name} 超過 {t:g} 秒還沒完成，繼續在背景處理（回覆使用者「處理中」）")
+
+        def _late(f):
+            try:
+                exc = f.exception()
+            except BaseException:
+                return
+            if exc is not None:
+                log.warning(f"[網頁] {name} 背景完成時失敗：{exc!r}")
+        future.add_done_callback(_late)
+        return PENDING
+    except Exception as e:
+        log.error(f"run_async error（{name}）：{e!r}")
         return None
 
 
@@ -415,14 +461,20 @@ async def web_add_to_queue_batch(gid, songs, stats=None, actor=None, label=None)
     """批次加入多首歌曲（單次 run_async 呼叫，不自動播放）。
     佇列上限：加到滿為止，stats["full_skipped"] = 因為佇列滿而沒加入的首數"""
     if gid not in queues: queues[gid] = []
-    count = skipped = 0
+    count = skipped = dup = 0
     added = []
+    # 依網址去重（跟單首加入一樣）：已在佇列 / 同一批重複的不再加；「處理中」後重送也不會整批重複
+    existing = {u for u, _ in queues[gid]}
     for song in songs:
         if not isinstance(song, dict):
             continue
         url = (song.get("url") or "").strip() if isinstance(song.get("url"), str) else ""
         title = safe_title(song.get("title"), url)
+        if url in existing:
+            dup += 1
+            continue
         if allowed_song_url(url):
+            existing.add(url)
             if queue_room(gid) <= 0:
                 skipped += 1
                 continue
@@ -434,6 +486,7 @@ async def web_add_to_queue_batch(gid, songs, stats=None, actor=None, label=None)
     actionlog.record_add(gid, actor, added, label)     # 多首只記一筆
     if stats is not None:
         stats["full_skipped"] = skipped
+        stats["duplicate_skipped"] = dup
     if gid in random_loop_guilds: random_loop_guilds[gid] = False
     _prefetch.ensure(gid)  # 下一首可能變了 → 重新瞄準預先解析
     return count

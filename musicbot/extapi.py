@@ -267,6 +267,9 @@ def ext_add():
     nxt = bool(data.get("next"))
     who = g.ext_user.get("name")
     result = run_async(web_add_to_queue(gid, url, title, auto_play=True, requester=who, actor=ext_actor()))
+    from .webcore import is_pending, pending_json
+    if is_pending(result):
+        return jsonify(pending_json()), 202
     if not result:
         return jsonify({"status": "error", "message": "加入失敗"}), 500
     if result.get("full"):

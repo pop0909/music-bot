@@ -633,13 +633,15 @@ setShuffleUI(!!state.shuffleMode);
         box.hidden = true;
         showToast('▶ 恢復上次的佇列…', 'success', { key: 'restore' });
         const r = await api('POST', '/api/restore', { guild_id: gid(), play: true });
-        if (!r || r.status !== 'ok') { showToast((r && r.message) || '恢復失敗', 'error', { key: 'restore' }); box.hidden = false; }
+        if (r && r.status === 'pending') showToast(`⏳ ${r.message}`, 'info', { key: 'restore', ms: 4000 });
+        else if (!r || r.status !== 'ok') { showToast((r && r.message) || '恢復失敗', 'error', { key: 'restore' }); box.hidden = false; }
         else showToast(`✅ 已恢復 ${r.count} 首`, 'success', { key: 'restore' });
     });
     box.querySelector('[data-act="queue"]').addEventListener('click', async () => {
         box.hidden = true;
         const r = await api('POST', '/api/restore', { guild_id: gid(), play: false });
-        if (!r || r.status !== 'ok') showToast((r && r.message) || '恢復失敗', 'error', { key: 'restore' });
+        if (r && r.status === 'pending') showToast(`⏳ ${r.message}`, 'info', { key: 'restore', ms: 4000 });
+        else if (!r || r.status !== 'ok') showToast((r && r.message) || '恢復失敗', 'error', { key: 'restore' });
         else showToast(`✅ 已放回佇列 ${r.count} 首`, 'success', { key: 'restore' });
     });
 })();

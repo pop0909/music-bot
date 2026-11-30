@@ -149,6 +149,7 @@ if ($('npBtnQueueClear')) $('npBtnQueueClear').addEventListener('click', clearQu
 el.btnPlaylistPlayAll.addEventListener('click', async () => {
     if (!state.guildId) { showToast('請先選擇伺服器', 'error'); return; }
     const r = await API.playlistPlayAll(false);
+    if (r && r.status === 'pending') { showToast(`⏳ ${r.message}`, 'info', { ms: 4000 }); return; }
     showToast(r && r.full_skipped ? `▶ 正在播放歌單（${r.message}）` : '▶ 正在播放全部歌單', r && r.full_skipped ? 'warning' : 'success');
     setTimeout(refreshAll, 1000);
 });

@@ -20,6 +20,7 @@ from .webcore import (
 from . import importer
 from . import actionlog
 from . import guildscope
+from .webcore import is_pending, pending_json
 from .webapi import flask_app
 from . import webapi as _w
 
@@ -108,6 +109,8 @@ def api_queue_add():
         return jsonify({"status": "error", "message": err}), 400
     result = _w.run_async(web_add_to_queue(gid, url, title, auto_play=not no_play, duration=data.get("duration"),
                                         actor=_w._actor()))
+    if is_pending(result):
+        return jsonify(pending_json()), 202
     if not result:
         return jsonify({"status": "error", "message": "加入失敗"})
     if result.get("invalid"):
@@ -177,6 +180,8 @@ def api_restore():
     if not gid:
         return jsonify({"status": "error", "message": "請先選擇伺服器"}), 400
     r = _w.run_async(idlesleep.restore(gid, play=bool(data.get("play", True))))
+    if is_pending(r):
+        return jsonify(pending_json()), 202
     return jsonify(r or {"status": "error", "message": "恢復失敗"})
 
 
