@@ -145,6 +145,24 @@ def _shared_resolve(page_url):
     return fut, False
 
 
+RESOLVE_TIMEOUT = 45.0     # 單首解析的總時限（含等待共用的進行中解析）
+
+
+class ResolveTimeout(Exception):
+    """解析超過 RESOLVE_TIMEOUT：當成一般播放失敗（計入失敗次數、播下一首）"""
+
+
+async def _await_resolve(fut, page_url, deadline):
+    left = deadline - time.monotonic()
+    try:
+        return await asyncio.wait_for(asyncio.shield(fut), max(0.01, left))
+    except asyncio.TimeoutError:
+        # executor 執行緒沒辦法真的取消：把這個 Future 從共用表拿掉，下次重新解析，不要再等同一個卡住的
+        if _inflight.get(page_url) is fut:
+            del _inflight[page_url]
+        raise ResolveTimeout(f"解析逾時（超過 {RESOLVE_TIMEOUT:.0f} 秒）：{page_url}") from None
+
+
 async def resolve(gid, page_url):
     """play_next 用：快取命中直接回傳，否則（共用進行中的解析或）立即解析。
     回傳 dict（url / duration / thumbnail / title）。失敗則丟出例外，交給呼叫端既有的失敗處理。"""
@@ -155,20 +173,21 @@ async def resolve(gid, page_url):
     gen = _gen.get(gid, 0)
     fut, shared = _shared_resolve(page_url)
     t0 = time.monotonic()
+    deadline = t0 + RESOLVE_TIMEOUT
     if shared:
         try:
-            res = await asyncio.shield(fut)
+            res = await _await_resolve(fut, page_url, deadline)
             log.info(f"[預先解析] 命中（等待進行中的解析）{gid}: {page_url}（{(time.monotonic() - t0) * 1000:.0f} ms）")
-        except asyncio.CancelledError:
+        except (asyncio.CancelledError, ResolveTimeout):
             raise
         except Exception as ex:
             log.info(f"[預先解析] 進行中的解析失敗，改為重新解析 {gid}: {ex}")
             fut, _ = _shared_resolve(page_url)
             t0 = time.monotonic()
-            res = await asyncio.shield(fut)
+            res = await _await_resolve(fut, page_url, deadline)
             log.info(f"[預先解析] 重新解析完成 {gid}: {page_url}（{(time.monotonic() - t0) * 1000:.0f} ms）")
     else:
-        res = await asyncio.shield(fut)
+        res = await _await_resolve(fut, page_url, deadline)
         log.info(f"[預先解析] 未命中 {gid}: {page_url}（{(time.monotonic() - t0) * 1000:.0f} ms）")
     if _gen.get(gid, 0) == gen:
         _store(gid, page_url, res)

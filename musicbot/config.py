@@ -70,6 +70,11 @@ ydl_opts = {
     "extract_flat": "in_playlist",
     "playlistend": 50,
     "noplaylist": False,
+    # 單一請求 15 秒沒回應就放棄、重試 2 次：yt-dlp 預設沒有總時限，網路卡住時解析會一直掛著
+    # （play_next 解析期間握著該伺服器的播放鎖，跳過 / 點歌都要排隊）。總時限另見 prefetch.RESOLVE_TIMEOUT
+    "socket_timeout": 15,
+    "retries": 2,
+    "extractor_retries": 1,
 }
 
 ydl_opts_single = ydl_opts.copy()
