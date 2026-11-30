@@ -21,7 +21,7 @@
     --gold-dim: rgba(255, 46, 151, 0.15);
     --text: #f2f0ff;
     --sub: #a29fc0;
-    --faint: #807c9c;
+    --faint: #8e8aaa;                   /* 純黑 + 光暈：疊在光暈最亮處的卡片上仍 ≥ 5.3（原 #807c9c 只有 4.4） */
     --field-border: #6e6a8c;
     --on-accent: #111111;
     --pop-bg: #0e0e10;                  /* 選單 / 浮層：比 #000 稍亮一點 + 邊框，才分得出層次 */
@@ -2507,4 +2507,23 @@ html[data-theme="light"] {
             -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
         }
     }
+}
+
+/* ================== 純黑主題的淡光暈（讓假玻璃 / 對話框模糊看得出來） ==================
+   底色仍是 #000；上面疊一層「固定、不動」的光暈：左上淡粉、右下淡青（主色，低透明度）。
+   流暢優先：只有一個 position: fixed 的偽元素，自己一個合成層（translateZ），捲動時不重畫；
+   沒有動畫、沒有 backdrop-filter。低效能 / 減少動態也保留：靜態一層，畫一次之後零成本。淺色主題不變。 */
+html { --glow-a: rgba(255, 46, 151, .13); --glow-b: rgba(0, 229, 255, .09); }   /* 光暈顏色（只有深色會用到） */
+html:not([data-theme="light"]) body::before {
+    content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+        radial-gradient(60vmax 45vmax at 12% -8%, var(--glow-a), transparent 70%),
+        radial-gradient(55vmax 45vmax at 100% 105%, var(--glow-b), transparent 70%);
+    transform: translateZ(0);
+}
+/* 展開畫面本身是不透明的底，同樣的光暈畫在它自己的背景上（跟著面板一起動，不另外重畫） */
+html:not([data-theme="light"]) .np-view {
+    background-image:
+        radial-gradient(60vmax 45vmax at 12% -8%, var(--glow-a), transparent 70%),
+        radial-gradient(55vmax 45vmax at 100% 105%, var(--glow-b), transparent 70%);
 }
