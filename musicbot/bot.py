@@ -190,4 +190,5 @@ async def on_voice_state_update(member, before, after):
 
 
 def run():
-    client.run(DISCORD_TOKEN)
+    # log_handler=None：logging 已在 config.basicConfig 設好；discord.py 預設會再掛一個 handler → 每行印兩次
+    client.run(DISCORD_TOKEN, log_handler=None)
