@@ -9,6 +9,9 @@
 #       沒設 EXT_TOKEN / 連不上 / 回應看不懂 → 一律當作有人在聽（寧可跳過，也不在聽歌中途重啟）。
 #       MUSICBOT_DEFER_MAX=N：有人在聽時改成每 MUSICBOT_DEFER_STEP 秒再看一次、最多 N 次（預設 0 = 直接跳過）
 #
+# 版本有變就用 deploy/probe-ytdlp.py 測試解析一首歌；新版解析失敗 → 退回舊版再測：
+#   舊版可以 → 留在舊版（新版有問題，下次再試）；舊版也不行 → 是網路 / cookies 的問題，不是版本，改回新版。
+#   MUSICBOT_PROBE=0 關掉測試解析；MUSICBOT_PROBE_URL 換測試影片。
 # 離線 / pip 失敗一律 exit 0，不會擋住 bot 啟動。
 # 以 root 執行（系統層級 timer）時，pip 會用 MUSICBOT_USER 身分跑，避免 venv 檔案變成 root 擁有。
 set -u
@@ -48,6 +51,20 @@ sysctl_cmd() {
     else
         systemctl --user "$@"
     fi
+}
+
+PROBE="${MUSICBOT_PROBE_SCRIPT:-$APP_DIR/deploy/probe-ytdlp.py}"
+
+# 測試解析：成功回傳 0
+probe() {
+    if [ "${MUSICBOT_PROBE:-1}" = "0" ] || [ ! -f "$PROBE" ]; then
+        return 0
+    fi
+    as_user timeout 120 "$PY" "$PROBE" "${MUSICBOT_PROBE_URL:-}"
+}
+
+pip_install() {
+    as_user timeout 180 "$PY" -m pip install -q --disable-pip-version-check --no-input --retries 1 --timeout 15 "$@"
 }
 
 ytdlp_version() {
@@ -108,8 +125,7 @@ fi
 
 before="$(ytdlp_version)"
 log "目前 yt-dlp 版本：$before"
-if ! as_user timeout 180 "$PY" -m pip install -U -q --disable-pip-version-check \
-        --no-input --retries 1 --timeout 15 yt-dlp; then
+if ! pip_install -U yt-dlp; then
     log "pip 更新失敗（可能離線），沿用目前版本"
     exit 0
 fi
@@ -119,7 +135,28 @@ if [ "$before" = "$after" ]; then
     log "已是最新版（$after）"
     exit 0
 fi
-log "yt-dlp 已更新：$before -> $after"
+log "yt-dlp 已更新：$before -> $after，測試解析…"
+
+if ! probe; then
+    if [ "$before" = "none" ]; then
+        log "新版 $after 測試解析失敗，但原本沒有 yt-dlp 可退，保留新版"
+    elif pip_install "yt-dlp==$before" && [ "$(ytdlp_version)" = "$before" ]; then
+        if probe; then
+            log "新版 $after 測試解析失敗，已退回 $before（舊版解析正常；下次排程再試新版）"
+            exit 0       # 版本跟執行中的 bot 一樣，不用重啟
+        fi
+        log "退回 $before 也解析失敗：問題不在 yt-dlp 版本（網路 / cookies），改回新版 $after"
+        pip_install "yt-dlp==$after" || log "改回 $after 失敗，目前是 $(ytdlp_version)"
+    else
+        log "新版 $after 測試解析失敗，退回 $before 也失敗，目前是 $(ytdlp_version)"
+    fi
+    after="$(ytdlp_version)"
+    if [ "$before" = "$after" ]; then
+        exit 0
+    fi
+else
+    log "測試解析成功"
+fi
 
 if [ "$restart" -ne 1 ]; then
     exit 0   # ExecStartPre：bot 接著就會啟動並載入新版

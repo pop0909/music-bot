@@ -137,7 +137,10 @@ class UpdateScript(unittest.TestCase):
         fake_py = os.path.join(self.d, "python")
         self._w(fake_py, f"""#!/bin/bash
 if [ "$1" = "-c" ]; then cat "{self.ver}"; exit 0; fi
-if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then echo pip >> "{self.calls}"; [ -n "${{NEWVER:-}}" ] && echo "$NEWVER" > "{self.ver}"; exit 0; fi
+if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then
+  pin=""; for a in "$@"; do case "$a" in yt-dlp==*) pin="${{a#yt-dlp==}}";; esac; done
+  if [ -n "$pin" ]; then echo "pip pin $pin" >> "{self.calls}"; echo "$pin" > "{self.ver}"; exit 0; fi
+  echo pip >> "{self.calls}"; [ -n "${{NEWVER:-}}" ] && echo "$NEWVER" > "{self.ver}"; exit 0; fi
 exec "{sys.executable}" "$@"
 """)
         bindir = os.path.join(self.d, "bin")
@@ -147,12 +150,20 @@ echo "systemctl $*" >> "{self.calls}"
 if [ "$1" = "is-active" ] || [ "$2" = "is-active" ]; then exit "${{ACTIVE_RC:-0}}"; fi
 exit 0
 """)
+        # 假的測試解析：目前版本在 FAILVERS（逗號分隔）裡就失敗；每次呼叫記到 calls
+        probe = os.path.join(self.d, "probe.py")
+        with open(probe, "w") as f:
+            f.write(f"""import os, sys
+v = open({self.ver!r}).read().strip()
+open({self.calls!r}, "a").write("probe " + v + "\\n")
+sys.exit(1 if v in (os.environ.get("FAILVERS") or "").split(",") else 0)
+""")
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), _Panel)
         _Panel.seen = []
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.env = dict(PATH=bindir + os.pathsep + os.environ.get("PATH", ""), MUSICBOT_PYTHON=fake_py,
                         MUSICBOT_DIR=self.d, MUSICBOT_USER="", WEB_PORT=str(self.srv.server_address[1]),
-                        EXT_TOKEN=TOK, MUSICBOT_DEFER_STEP="0")
+                        EXT_TOKEN=TOK, MUSICBOT_DEFER_STEP="0", MUSICBOT_PROBE_SCRIPT=probe)
 
     def tearDown(self):
         self.srv.shutdown()
@@ -243,6 +254,32 @@ exit 0
         self.assertIn("pip", calls)
         self.assertFalse(self.restarted(calls))
         self.assertEqual(_Panel.seen, [])
+
+    def test_probe_ok_after_update(self):
+        out, calls = self.run_script([IDLE], NEWVER="2026.11.20")
+        self.assertIn("probe 2026.11.20", calls)
+        self.assertIn("測試解析成功", out)
+        self.assertTrue(self.restarted(calls))
+
+    def test_new_version_broken_rolls_back(self):
+        out, calls = self.run_script([IDLE], NEWVER="2026.11.20", FAILVERS="2026.11.20")
+        self.assertIn("pip pin 2026.11.01", calls)
+        self.assertEqual(read(self.ver).strip(), "2026.11.01")
+        self.assertIn("已退回 2026.11.01", out)
+        self.assertFalse(self.restarted(calls))            # 跟執行中的版本一樣，不重啟
+
+    def test_both_fail_keeps_new(self):
+        out, calls = self.run_script([IDLE], NEWVER="2026.11.20", FAILVERS="2026.11.20,2026.11.01")
+        self.assertEqual(read(self.ver).strip(), "2026.11.20")
+        self.assertIn("問題不在 yt-dlp 版本", out)
+        self.assertTrue(self.restarted(calls))
+
+    def test_unchanged_no_probe(self):
+        out, calls = self.run_script([IDLE])
+        self.assertFalse(any(c.startswith("probe") for c in calls))
+
+    def test_probe_script_exists(self):
+        self.assertTrue(os.path.exists(os.path.join(ROOT, "deploy", "probe-ytdlp.py")))
 
     def test_quoted_token_from_env_file(self):
         out, calls = self.run_script([IDLE], EXT_TOKEN=f'"{TOK}"')
