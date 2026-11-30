@@ -5,11 +5,7 @@ import discord
 from discord import app_commands
 
 from .config import DISCORD_TOKEN, SYNC_GUILD_ID, log
-from .state import (
-    state_lock, guild_names, idle_leave_tasks, progress_tasks,
-    voice_clients, current_voice_channel, is_playing_state, is_paused_state,
-    now_playing,
-)
+from .state import state_lock, guild_names
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -181,55 +177,16 @@ async def on_guild_remove(guild):
 
 @client.event
 async def on_voice_state_update(member, before, after):
-    """語音頻道只剩 bot 自己時，等 5 分鐘仍無人則自動離開"""
-    if member.bot:
+    """只處理 bot 自己的語音狀態（被踢 / 被移動）。頻道沒人時的自動離開交給 idlesleep（會記下佇列、可恢復）；
+    舊版這裡另有一套 5 分鐘自動離開，不存佇列也不清面板，已移除"""
+    me = client.user
+    if me is None or member.id != me.id:
         return
-    vc = member.guild.voice_client
-    if not vc or not vc.is_connected() or not vc.channel:
-        return
-    channel = vc.channel
-    # 只在事件與 bot 所在頻道相關時觸發檢查
-    before_id = before.channel.id if before.channel else None
-    after_id = after.channel.id if after.channel else None
-    if before_id != channel.id and after_id != channel.id:
-        return
-    gid = member.guild.id
-    humans = [m for m in channel.members if not m.bot]
-    if humans:
-        # 頻道有人：取消排程的離開
-        task = idle_leave_tasks.pop(gid, None)
-        if task and not task.done():
-            task.cancel()
-        return
-    # 頻道空了（或只剩 bot）：排程 5 分鐘後離開
-    if gid not in idle_leave_tasks or idle_leave_tasks[gid].done():
-        async def _idle_leave():
-            try:
-                await asyncio.sleep(300)
-                v = member.guild.voice_client
-                if v and v.is_connected() and v.channel and not [m for m in v.channel.members if not m.bot]:
-                    log.info(f"[語音] {v.channel.name} 閒置 5 分鐘，自動離開")
-                    if gid in progress_tasks:
-                        progress_tasks[gid].cancel()
-                        del progress_tasks[gid]
-                    v.stop()
-                    await v.disconnect(force=True)
-                    voice_clients.pop(gid, None)
-                    current_voice_channel.pop(gid, None)
-                    is_playing_state[gid] = False
-                    is_paused_state[gid] = False
-                    now_playing.pop(gid, None)
-                    from . import prefetch
-                    prefetch.clear(gid)
-            except asyncio.CancelledError:
-                pass
-            except Exception as e:
-                log.error(f"idle leave error: {e}")
-            finally:
-                # 只移除自己；避免被取消的舊 task 把剛建立的新 task 從 dict 刪掉
-                if idle_leave_tasks.get(gid) is asyncio.current_task():
-                    idle_leave_tasks.pop(gid, None)
-        idle_leave_tasks[gid] = asyncio.create_task(_idle_leave())
+    try:
+        from .player_voice import on_self_voice_update
+        await on_self_voice_update(member.guild, before, after)
+    except Exception as e:
+        log.warning(f"[語音] 處理 bot 語音狀態變化失敗：{e!r}")
 
 
 def run():

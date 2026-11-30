@@ -88,25 +88,33 @@ def _is_idle(vc):
     return not vc.is_playing() and not vc.is_paused() and not queues.get(gid)
 
 
-async def go_to_sleep(gid, guild, reason="閒置"):
-    from .player import leave_voice, _elapsed, _update_panel
-    vc = guild.voice_client
+def remember_queue(gid, vc=None, force_current=False):
+    """把目前佇列（目前歌曲放最前面、含播放位置）記到 saved 並存檔，之後網頁可「繼續播放」。回傳記下幾首。
+    force_current=True：vc 已經斷了（被踢）也把目前歌曲算進去"""
+    from .player import _elapsed
     cur_url = now_playing_url.get(gid)
     cur_title = now_playing.get(gid)
     q = list(queues.get(gid) or [])
     pos = 0.0
-    if cur_url and (vc and (vc.is_playing() or vc.is_paused())):
+    if cur_url and (force_current or (vc and (vc.is_playing() or vc.is_paused()))):
         pos = float(_elapsed(gid) or 0)
         q = _with_current_first(gid, q, cur_url, cur_title)
     if q:
         saved[gid] = {"queue": q, "position": pos, "ts": time.time(), "loop_mode": loop_modes.get(gid),
                       "channel": dict(current_voice_channel.get(gid) or {})}
         persist_saved()
+    return len(q)
+
+
+async def go_to_sleep(gid, guild, reason="閒置"):
+    from .player import leave_voice, _update_panel
+    vc = guild.voice_client
+    n = remember_queue(gid, vc)
     await leave_voice(gid, guild)
     clear_session(gid)          # 休眠 = 刻意離開，重啟後不要自動回去
     asleep[gid] = {"since": time.time(), "reason": reason}
     _idle_since.pop(gid, None)
-    log.info(f"[休眠] {guild.name}：{reason}，已離開語音並進入休眠（保留 {len(q)} 首）")
+    log.info(f"[休眠] {guild.name}：{reason}，已離開語音並進入休眠（保留 {n} 首）")
     try:
         await _update_panel(gid, "💤 休眠中：沒人在聽，已離開語音。點歌或 /join 就會醒來，網頁面板可恢復上次的佇列", view=None, remove=True)
     except Exception:

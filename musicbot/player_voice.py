@@ -16,10 +16,65 @@ from .utils import clean_str
 from . import audio, ytdl
 
 
+# 刻意斷線（/leave、休眠、重連前清殘留連線）的時間：之後幾秒內收到「bot 離開語音」事件就不當成被踢
+_deliberate = {}         # gid: time.monotonic()
+DELIBERATE_WINDOW = 10.0
+KICK_RECHECK = 1.5       # 收到 bot 離開語音的事件後等一下再確認（discord.py 自己重連 / 換區時會短暫斷開）
+
+
+def mark_deliberate(gid):
+    import time
+    _deliberate[gid] = time.monotonic()
+
+
+def _was_deliberate(gid):
+    import time
+    t = _deliberate.get(gid)
+    return t is not None and time.monotonic() - t < DELIBERATE_WINDOW
+
+
+async def on_self_voice_update(guild, before, after):
+    """bot 自己的語音狀態變了：被管理員斷線 / 踢出 → 清掉播放狀態、記下佇列；被移到別的頻道 → 更新記錄的頻道"""
+    gid = guild.id
+    b = before.channel.id if before.channel else None
+    a = after.channel.id if after.channel else None
+    if a is not None:
+        if a != b:
+            current_voice_channel[gid] = {"id": after.channel.id, "name": after.channel.name}
+            log.info(f"[語音] {gid} bot 被移到「{after.channel.name}」")
+            notify_change()
+        return
+    if b is None or _was_deliberate(gid):
+        return
+    await asyncio.sleep(KICK_RECHECK)
+    vc = guild.voice_client
+    if (vc and vc.is_connected()) or _was_deliberate(gid):
+        return                       # 已經重新連上（discord.py 自動重連）或期間有人叫 bot 加入 / 離開
+    from . import idlesleep
+    n = idlesleep.remember_queue(gid, force_current=True)
+    idlesleep.clear_session(gid)     # 被踢 = 不要在重啟後自己跑回去
+    mark_deliberate(gid)
+    await _p._clear_guild_state(gid)
+    if vc:
+        await _force_cleanup_vc(vc)
+    voice_clients.pop(gid, None)
+    log.info(f"[語音] {gid} bot 被移出語音頻道，已停止播放（保留 {n} 首，可在網頁繼續播放）")
+    try:
+        await _p._update_panel(gid, "🔌 已被移出語音頻道，播放已停止。點歌或 /join 就會回來"
+                               + ("，網頁面板可繼續上次的佇列" if n else ""), view=None, remove=True)
+    except Exception:
+        pass
+    notify_change()
+
+
 async def _force_cleanup_vc(vc):
     """強制拆掉殘留的 VoiceClient（已斷線但 discord.py 還掛在 guild.voice_client 上）"""
     if not vc:
         return
+    try:
+        mark_deliberate(vc.guild.id)
+    except Exception:
+        pass
     try:
         await vc.disconnect(force=True)
     except Exception:
@@ -97,6 +152,7 @@ async def stop_playback(gid, vc=None, guild=None):
 
 async def leave_voice(gid, guild):
     """離開語音頻道（/leave）：清狀態 + 強制斷線，確保之後一定能重新加入"""
+    mark_deliberate(gid)
     try:
         from . import idlesleep
         idlesleep.clear_session(gid)    # 刻意離開：重啟後不自動回去

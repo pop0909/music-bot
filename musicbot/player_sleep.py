@@ -23,6 +23,8 @@ async def _sleep_timer_fire(gid):
         vc = voice_clients.get(gid) or (client.get_guild(gid).voice_client if client.get_guild(gid) else None)
         await _p._clear_guild_state(gid)
         if vc:
+            from .player_voice import mark_deliberate
+            mark_deliberate(gid)         # 自己離開，不要被當成「被踢出語音」
             vc.stop()
             await vc.disconnect(force=True)
         await _p._update_panel(gid, "😴 睡眠計時器時間到，已停止播放並離開", view=None, remove=True)
