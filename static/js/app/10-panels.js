@@ -448,12 +448,30 @@ setShuffleUI(!!state.shuffleMode);
         return (d ? d + ' 天 ' : '') + (d || h ? h + ' 小時 ' : '') + m + ' 分'; };
     const set = (k, v, cls) => { const e = pop.querySelector(`[data-k="${k}"]`); if (e) { e.textContent = v; e.className = cls || ''; } };
     const upBtn = $('btnUpdate'), upMsg = $('updateMsg');
+    // 連不上時：數字保留但標成「上次成功時的資料」（變淡 + 頂部說明），不要讓舊的延遲 / 播放中數字看起來像現在的
+    const staleNote = $('statusStale');
+    let lastOkAt = 0;
+    function markStale(on) {
+        on = !!on;
+        pop.classList.toggle('is-stale', on);
+        if (staleNote) {
+            if (on) {
+                const t = lastOkAt ? new Date(lastOkAt).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+                staleNote.textContent = lastOkAt ? `目前連不上機器人，以下是 ${t} 最後一次成功取得的資料` : '目前連不上機器人，還沒有取得過資料';
+            }
+            if (staleNote.hidden === on) staleNote.hidden = !on;
+        }
+    }
+    window.markStatusStale = (on) => { if (on) markStale(true); else if (!pop.hidden) refresh(); else markStale(false); };
     async function refresh() {
         const r = await api('GET', '/api/system' + (state.guildId ? `?guild_id=${state.guildId}` : ''));
         if (!r || r.status === 'error' || r.uptime == null) {
             set('ready', waitingRestart ? '重新啟動中…' : '連不上', 'st-warn');
+            markStale(true);
             return;
         }
+        lastOkAt = Date.now();
+        markStale(false);
         if (waitingRestart && r.uptime < 120) { waitingRestart = false; showToast('✅ 機器人已重新啟動', 'success', { key: 'update' }); }
         set('ready', r.ready ? '在線' : '連線中', r.ready ? 'st-ok' : 'st-warn');
         set('latency', r.latency_ms == null ? '—' : r.latency_ms + ' ms', r.latency_ms > 300 ? 'st-warn' : '');
@@ -573,10 +591,10 @@ setShuffleUI(!!state.shuffleMode);
         setBusy(true); say('上傳中…'); forceRow.hidden = true;
         let r;
         try {
-            const res = await fetch('/api/cookies', { method: 'POST', body, credentials: 'same-origin' });
+            const res = await fetchWithTimeout('/api/cookies', { method: 'POST', body, credentials: 'same-origin' }, API_SLOW_TIMEOUT_MS);
             if (res.status === 401) { goLogin(); return; }
             try { r = await res.json(); } catch (_) { r = { status: 'error', message: httpErrorText(res.status) }; }
-        } catch (_) { r = { status: 'error', message: '連不到機器人，請檢查網路後再試' }; }
+        } catch (_) { r = { status: 'error', message: API_NET_MSG }; }
         if (!r || r.status !== 'ok') {
             setBusy(false);
             say((r && r.message) || '上傳失敗', 'st-bad');

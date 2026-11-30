@@ -1,0 +1,259 @@
+"""PR-UX 改前 / 改後截圖 + 行為檢查（本機 sim.py；所有外網含 discord.com / YouTube / ytimg 一律攔掉）。
+用法：python tools/shot_ux_pr.py <pr1|pr2> <輸出資料夾> [專案根目錄（預設本檔所在的專案；拍「改前」時指向舊版工作樹）]
+深色 / 淺色 × 1440 / 390（pr2 再加 320）。結果寫進 <輸出資料夾>/report.json；有問題結束碼 1。"""
+import asyncio
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+from playwright.async_api import async_playwright
+
+PR = sys.argv[1]
+OUT = sys.argv[2]
+ROOT = os.path.abspath(sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(__file__), ".."))
+OWNER = "OWNER-TOKEN-TEST"
+os.makedirs(OUT, exist_ok=True)
+BLOCKED = {}
+REPORT = {"root": ROOT, "pr": PR, "checks": {}, "problems": []}
+SONG = "https://www.youtube.com/watch?v=AAAAAAAAAAA"
+
+# 記錄 EventSource（看背景分頁有沒有釋放 SSE）
+ES_PROBE = """(() => { const O = window.EventSource; if (!O) return; window.__es = [];
+  window.EventSource = function (u, o) { const s = new O(u, o); window.__es.push(s); return s; };
+  window.EventSource.prototype = O.prototype; Object.assign(window.EventSource, { CONNECTING: 0, OPEN: 1, CLOSED: 2 }); })();"""
+
+
+def start_sim():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+    data = tempfile.mkdtemp(prefix="v6sim-uxpr-")
+    env = dict(os.environ, SIM_PORT=str(port), SIM_SONG_LEN="240", SIM_DATA=data, PYTHONIOENCODING="utf-8", DISCORD_TOKEN="x")
+    env.pop("YTDLP_COOKIES", None)
+    log = open(os.path.join(data, "sim.log"), "w", encoding="utf-8")
+    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "tools", "sim.py")], cwd=ROOT, env=env,
+                            stdout=log, stderr=subprocess.STDOUT)
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(200):
+        if proc.poll() is not None:
+            raise RuntimeError(f"模擬器啟動失敗（看 {log.name}）")
+        try:
+            urllib.request.urlopen(urllib.request.Request(base + "/login", headers={"Host": "localhost"}), timeout=2)
+            return proc, base
+        except Exception:
+            time.sleep(0.25)
+    proc.kill()
+    raise RuntimeError("模擬器沒有回應")
+
+
+def problem(msg):
+    print("!!", msg, flush=True)
+    REPORT["problems"].append(msg)
+
+
+async def toasts(pg):
+    return await pg.eval_on_selector_all(".toast-container .toast", "els => els.filter(e => !e._leaving && getComputedStyle(e).opacity !== '0').map(e => e.textContent.trim())")
+
+
+async def open_page(br, base, theme, w, h):
+    ctx = await br.new_context(viewport={"width": w, "height": h}, color_scheme=theme, locale="zh-TW",
+                               is_mobile=w < 600, has_touch=w < 600, device_scale_factor=2 if w < 600 else 1)
+    cut = {"on": False}
+
+    async def guard(route):
+        u = route.request.url
+        if u.startswith(base):
+            if cut["on"]:
+                return await route.abort("internetdisconnected")
+            return await route.continue_()
+        host = u.split("/")[2] if "://" in u else u[:40]
+        BLOCKED[host] = BLOCKED.get(host, 0) + 1
+        if route.request.resource_type == "image":
+            return await route.fulfill(status=404, body="")
+        return await route.abort()
+
+    await ctx.route("**/*", guard)
+    pg = await ctx.new_page()
+    errs = []
+    pg.on("pageerror", lambda e: errs.append("pageerror " + str(e)))
+    await pg.add_init_script(f"try{{localStorage.setItem('theme','{theme}')}}catch(e){{}};" + ES_PROBE)
+    await pg.goto(base + "/login", wait_until="domcontentloaded")
+    await pg.fill("#key", OWNER)
+    await pg.click("button[type=submit]")
+    await pg.wait_for_function("() => !location.pathname.includes('/login')", timeout=10000)
+    await pg.wait_for_timeout(1500)
+    return ctx, pg, cut, errs
+
+
+async def pick_guild(pg):
+    if not await pg.evaluate("() => document.getElementById('guildSelect').value"):
+        await pg.click(".sel-wrap.cdd:has(#guildSelect) .cdd-btn"); await pg.wait_for_timeout(200)
+        await pg.keyboard.press("Enter"); await pg.wait_for_timeout(1500)
+    if not await pg.evaluate("async () => (await (await fetch('/api/status?guild_id=' + state.guildId)).json()).is_connected"):
+        await pg.evaluate("() => API.joinVoice('999')"); await pg.wait_for_timeout(1500)
+
+
+async def ensure_playing(pg):
+    await pick_guild(pg)
+    await pg.evaluate(f"async () => {{ if (!state.currentTitle) await API.queueAdd('{SONG}', '測試歌 A'); }}")
+    await pg.evaluate("async () => { await API.queueAdd('https://www.youtube.com/watch?v=BBBBBBBBBBB', '測試歌 B'); await API.queueAdd('https://www.youtube.com/watch?v=CCCCCCCCCCC', '測試歌 C'); }")
+    try:
+        await pg.wait_for_function("() => state.isPlaying && state.currentTitle", timeout=15000)
+    except Exception:
+        problem("模擬器沒開始播放")
+    await pg.wait_for_timeout(1200)
+    # 清掉剛剛的「已加入」提示
+    await pg.evaluate("() => document.querySelectorAll('.toast-container .toast').forEach(t => t.remove())")
+
+
+async def shot(pg, name):
+    p = os.path.join(OUT, name + ".png")
+    await pg.screenshot(path=p)
+    print("wrote", p, flush=True)
+
+
+async def go_offline(pg, ctx, cut):
+    """斷線：之後的請求一律失敗；正在連的 SSE 也關掉讓它重連（重連會失敗）"""
+    cut["on"] = True
+    await ctx.set_offline(True)
+    # 已建立的串流不受路由影響：模擬連續 3 次中斷 → 前端關掉並退避重連（重連會被上面擋掉）
+    for _ in range(3):
+        await pg.evaluate("() => (window.__es || []).forEach(s => { if (s.readyState !== 2 && s.onerror) s.onerror(new Event('error')); })")
+    try:
+        await pg.wait_for_function("() => document.getElementById('statusText').textContent.includes('離線')", timeout=25000)
+    except Exception:
+        problem("斷線後頂欄沒變成「離線」")
+
+
+async def go_online(pg, ctx, cut):
+    cut["on"] = False
+    await ctx.set_offline(False)
+
+
+async def scene_pr1(br, base, theme, w, h):
+    tag = f"{theme}_{w}"
+    ctx, pg, cut, errs = await open_page(br, base, theme, w, h)
+    await ensure_playing(pg)
+    await shot(pg, f"{tag}_01_playing")
+    await go_offline(pg, ctx, cut)
+    await pg.wait_for_timeout(800)
+    t0 = await pg.evaluate("() => document.getElementById('currentTime').textContent")
+    await pg.wait_for_timeout(2200)
+    t1 = await pg.evaluate("() => document.getElementById('currentTime').textContent")
+    REPORT["checks"][f"{tag}_progress_frozen_offline"] = t0 == t1
+    await shot(pg, f"{tag}_02_offline")
+    # 離線按「下一首」→ 只能有一則（錯誤）提示
+    await pg.evaluate("() => document.querySelectorAll('.toast-container .toast').forEach(t => t.remove())")
+    await pg.click("#btnSkip")
+    await pg.wait_for_timeout(1200)
+    ts = await toasts(pg)
+    REPORT["checks"][f"{tag}_offline_skip_toasts"] = ts
+    await shot(pg, f"{tag}_03_offline_click_next")
+    # 再按播放 / 暫停：仍只有一則
+    await pg.click("#btnPlay")
+    await pg.wait_for_timeout(1200)
+    ts2 = await toasts(pg)
+    REPORT["checks"][f"{tag}_offline_skip_then_play_toasts"] = ts2
+    # 狀態面板
+    await pg.click("#btnSettings")
+    await pg.wait_for_timeout(300)
+    await pg.click("#btnStatus")
+    await pg.wait_for_selector("#statusPop:not([hidden])")
+    await pg.wait_for_timeout(1500)
+    st = await pg.evaluate("() => ({ stale: document.getElementById('statusPop').classList.contains('is-stale'), note: (document.getElementById('statusStale') || {}).textContent || null, ready: document.querySelector('#statusPop [data-k=ready]').textContent })")
+    REPORT["checks"][f"{tag}_status_offline"] = st
+    await shot(pg, f"{tag}_04_offline_status_panel")
+    await pg.keyboard.press("Escape"); await pg.keyboard.press("Escape")
+    # 恢復
+    await go_online(pg, ctx, cut)
+    try:
+        await pg.wait_for_function("() => !document.getElementById('statusText').textContent.includes('離線')", timeout=40000)
+        REPORT["checks"][f"{tag}_recovered"] = True
+    except Exception:
+        REPORT["checks"][f"{tag}_recovered"] = False
+    await pg.wait_for_timeout(800)
+    bar = await pg.evaluate("() => { const b = document.getElementById('offlineBar'); return b ? b.hidden : null; }")
+    REPORT["checks"][f"{tag}_offline_bar_hidden_after_recover"] = bar
+    await shot(pg, f"{tag}_05_back_online")
+    if errs:
+        problem(f"{tag} 頁面錯誤：{errs[:3]}")
+    await ctx.close()
+
+
+async def sse_release_check(br, base):
+    """背景 60 秒 → SSE 關閉；回前景 → 重連（用 Playwright clock 快轉，不必真的等 60 秒）"""
+    ctx = await br.new_context(viewport={"width": 1440, "height": 900})
+
+    async def guard(route):
+        u = route.request.url
+        if u.startswith(base):
+            return await route.continue_()
+        host = u.split("/")[2] if "://" in u else u[:40]
+        BLOCKED[host] = BLOCKED.get(host, 0) + 1
+        return await route.abort()
+
+    await ctx.route("**/*", guard)
+    pg = await ctx.new_page()
+    await pg.clock.install()
+    await pg.add_init_script(ES_PROBE + """
+      window.__hid = false;
+      Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get() { return window.__hid; } });
+      Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get() { return window.__hid ? 'hidden' : 'visible'; } });""")
+    await pg.goto(base + "/login")
+    await pg.fill("#key", OWNER)
+    await pg.click("button[type=submit]")
+    await pg.wait_for_function("() => !location.pathname.includes('/login')", timeout=10000)
+    await pick_guild(pg)
+    await pg.wait_for_function("() => (window.__es || []).some(s => s.readyState === 1)", timeout=10000)
+    live = "() => (window.__es || []).filter(s => s.readyState !== 2).length"
+    hide = "(h) => { window.__hid = h; document.dispatchEvent(new Event('visibilitychange')); }"
+    r = {"start": await pg.evaluate(live)}
+    await pg.evaluate(hide, True)
+    await pg.clock.fast_forward("00:30")
+    await pg.evaluate(hide, False)
+    r["after_30s_hidden_then_visible"] = await pg.evaluate(live)
+    r["opened_after_quick_switch"] = await pg.evaluate("() => window.__es.length")
+    await pg.evaluate(hide, True)
+    await pg.clock.fast_forward("01:05")
+    r["after_65s_hidden"] = await pg.evaluate(live)
+    await pg.evaluate(hide, False)
+    await pg.wait_for_timeout(1500)
+    r["after_visible_again"] = await pg.evaluate(live)
+    r["open_after_visible_again"] = await pg.evaluate("() => (window.__es || []).filter(s => s.readyState === 1).length")
+    REPORT["checks"]["sse_background_release"] = r
+    await ctx.close()
+
+
+async def main():
+    proc, base = start_sim()
+    try:
+        async with async_playwright() as p:
+            br = await p.chromium.launch(headless=True)
+            sizes = [(1440, 900), (390, 844)] + ([(320, 640)] if PR in ("pr2", "pr6") else [])
+            if os.getenv("UXSHOT_QUICK"):
+                sizes = sizes[:1]
+            for theme in (("dark",) if os.getenv("UXSHOT_QUICK") else ("dark", "light")):
+                for w, h in sizes:
+                    await globals()["scene_" + PR](br, base, theme, w, h)
+            if PR == "pr1":
+                await sse_release_check(br, base)
+            await br.close()
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    REPORT["blocked_external_hosts"] = BLOCKED
+    with open(os.path.join(OUT, "report.json"), "w", encoding="utf-8") as f:
+        json.dump(REPORT, f, ensure_ascii=False, indent=1)
+    print(json.dumps(REPORT, ensure_ascii=False, indent=1))
+    sys.exit(1 if REPORT["problems"] else 0)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

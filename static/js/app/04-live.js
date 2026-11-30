@@ -3,7 +3,7 @@
 const seekHold = { pos: 0, url: '', until: 0 };
 const seekDrag = { active: false };
 function curPos() {
-    const playing = state.isPlaying && !state.isPaused;
+    const playing = state.isPlaying && !state.isPaused && !state.sseOffline;   // 離線：進度停在最後收到的位置，不假裝還在播
     const p = (state.posBase || 0) + (playing ? (performance.now() - (state.posAt || 0)) / 1000 : 0);
     return Math.max(0, Math.min(state.duration || 0, p));
 }
@@ -25,7 +25,7 @@ function commitSeek(pos) {
             return;
         }
         seekHold.until = 0;
-        showToast((r && r.message) || '跳轉失敗', 'error', { key: 'seek' });
+        showToast((r && r.message) || '跳轉失敗', 'error', { key: r && r.network ? 'net' : 'seek' });
         resyncSoon(150);
     });
 }
@@ -282,18 +282,48 @@ function resyncSoon(delay = 1200) {
         if (data && !data.error && data.queue !== undefined) applyLiveState(data);
     }, delay);
 }
-function reportActionResult(r) {
+// 操作結果提示：成功提示等伺服器回應「之後」才出（離線時不會先跳「已跳過」再跳「連不到」）。
+// 播放 / 暫停 / 跳過 / 停止共用同一個 key：成功、處理中、失敗只會留一則，後則蓋前則；
+// 網路錯誤 / 逾時一律用 'net'，斷線時連按幾個鍵也只有一則「連不到機器人」。
+const ACTION_TOAST_KEY = 'action';
+function reportActionResult(r, ok) {
+    const key = (r && r.network) ? 'net' : ((ok && ok.key) || ACTION_TOAST_KEY);
     if (actionFailed(r)) {
-        showToast((r && r.message) || '操作失敗（機器人可能不在語音頻道）', 'error');
+        showToast((r && r.message) || '操作失敗（機器人可能不在語音頻道）', 'error', { key });
         resyncSoon(150);   // 失敗：馬上抓回伺服器真正的狀態（退回樂觀更新）
         return;
     }
+    if (r && r.status === 'pending') showToast(`⏳ ${r.message}`, 'info', { key, ms: 4000 });
+    else if (ok && ok.msg) showToast(ok.msg, ok.type || 'success', { key, ms: 2500 });
     resyncSoon();
 }
 
 // ==================== SSE 即時進度串流 ====================
 let sseSource = null;
 let sseFails = 0, sseRetryTimer = 0;
+
+// 背景分頁釋放 SSE 名額：伺服器同時最多 16 條即時連線（WEB_THREADS 24 − 保留 8），
+// 分頁丟到背景滿 60 秒就先關掉，回到前景立刻重連（新連線會全量重送狀態）。60 秒內來回切換不會斷。
+const SSE_HIDDEN_RELEASE_MS = 60000;
+let _sseHiddenTimer = 0, _sseParked = false;
+function sseParkNow() {
+    _sseHiddenTimer = 0;
+    if (!document.hidden) return;
+    _sseParked = true;
+    clearTimeout(sseRetryTimer);
+    if (sseSource) { sseSource.close(); sseSource = null; }
+}
+function sseOnVisibility() {
+    clearTimeout(_sseHiddenTimer); _sseHiddenTimer = 0;
+    if (document.hidden) { _sseHiddenTimer = setTimeout(sseParkNow, SSE_HIDDEN_RELEASE_MS); return; }
+    if (_sseParked) {
+        _sseParked = false;
+        sseFails = 0;
+        if (state.guildId) connectProgressStream(state.guildId);
+    }
+}
+document.addEventListener('visibilitychange', sseOnVisibility);
+if (document.hidden) _sseHiddenTimer = setTimeout(sseParkNow, SSE_HIDDEN_RELEASE_MS);   // 一開就在背景（例如中鍵開新分頁）
 
 function connectProgressStream(guildId) {
     if (sseSource) {
@@ -302,13 +332,14 @@ function connectProgressStream(guildId) {
     }
     clearTimeout(sseRetryTimer);
     if (!guildId) return;
+    if (_sseParked && document.hidden) return;   // 背景已釋放：等回到前景再連
     
     sseSource = new EventSource(`/api/progress-stream?guild_id=${guildId}`);
     
     sseSource.onmessage = (e) => {
         try {
             sseFails = 0;
-            if (state.sseOffline) { state.sseOffline = false; updateStatusDot(state.isPlaying && !state.isPaused ? 'playing' : state.isPaused ? 'active' : 'idle'); }
+            if (state.sseOffline) setOffline(false);
             const data = JSON.parse(e.data);
             // 展開 / 收合動畫進行中（約 0.4 秒）：先合併暫存，動畫結束再一次套用，不在動畫中改 DOM
             if (_npAnimating) { _npPendingLive = Object.assign(_npPendingLive || {}, data); return; }

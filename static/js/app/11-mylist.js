@@ -132,15 +132,15 @@ const ML = (() => {
 
     async function call(method, path, body) {
         try {
-            const r = await fetch('/api/ext/lists' + path, { method, cache: 'no-store',
+            const r = await fetchWithTimeout('/api/ext/lists' + path, { method, cache: 'no-store',
                 headers: { 'Content-Type': 'application/json' },
-                body: body ? JSON.stringify(body) : undefined });
+                body: body ? JSON.stringify(body) : undefined }, API_TIMEOUT_MS);
             let j = {}; try { j = await r.json(); } catch (_) {}
             if (r.status === 401) { goLogin(); return { status: 'error', message: j.message, auth: true }; }
             if (!r.ok && j.status !== 'error') j.status = 'error';
             if (!j.message && !r.ok) j.message = '錯誤 ' + r.status;
             return j;
-        } catch (e) { return { status: 'error', message: '連線失敗' }; }
+        } catch (e) { return { status: 'error', message: API_NET_MSG, network: true }; }
     }
     // 同時只跑一個 refresh；期間又被要求 → 結束後再補一次（連續變更只會多抓一次）
     let again = false;
@@ -151,7 +151,7 @@ const ML = (() => {
     }
     async function doRefresh() {
         const j = await call('GET', '');
-        if (j.status !== 'ok') { if (j.message && !j.auth) showToast(j.message, 'error'); return; }
+        if (j.status !== 'ok') { if (j.message && !j.auth) showToast(j.message, 'error', j.network ? { key: 'net' } : null); return; }
         lists = j.lists || []; loaded = true;
         for (const id of [...songsCache.keys()]) if (!lists.some(p => p.id === id)) songsCache.delete(id);  // 展開中的歌單：draw() 先畫快取再重抓，不閃
         $('mlCount').textContent = `${j.you || ''} · ${lists.length}/${j.max_lists} 份`;

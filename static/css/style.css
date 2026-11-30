@@ -2423,3 +2423,25 @@ textarea:focus-visible,
     .np-stage .np-cover-wrap { width: min(100%, 280px) !important; margin: 8px auto !important; }
     .np-stage { padding-top: 48px; }
 }
+
+/* ==================== 離線（PR-UX-1）==================== */
+/* 固定定位的細提示列：不推版面、不擋點擊、沒有動畫（流暢優先） */
+.offline-bar {
+    position: fixed; z-index: 80; left: 50%; transform: translateX(-50%);
+    top: calc(var(--header-bottom, 64px) + 8px);
+    max-width: min(92vw, 560px);
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 14px; border-radius: 999px;
+    background: var(--pop-bg); color: var(--text);
+    border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
+    box-shadow: var(--shadow);
+    font-size: 13px; line-height: 1.35; pointer-events: none;
+}
+.offline-bar[hidden] { display: none; }
+.offline-bar i { color: var(--danger); flex: none; }
+/* 狀態面板：連不上時數字保留但變淡，頂部說明是哪個時間的資料 */
+.st-stale { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45;
+    color: var(--text); border: 1px solid color-mix(in srgb, var(--warning) 55%, transparent);
+    background: color-mix(in srgb, var(--warning) 10%, transparent); }
+.st-stale[hidden] { display: none; }
+.status-pop.is-stale .st-list dd { opacity: .55; }

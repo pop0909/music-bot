@@ -16,20 +16,20 @@
       if (t.dataset.err === 'avatar-badge' && t.parentNode) t.parentNode.classList.remove('has-avatar'); t.remove(); }, true);
     </script>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Cpath d='M14.1 25.6c.4-7.2-.2-14.1 1.1-21.2 2.8 1 6.6 2.4 9.4 4.8-1.6 1.4-3.8 2.6-6.2 3.3' stroke='%23ff2e97' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M13.8 24.8c-3.6 2.2-7.2-.4-5.4-3.5 1.5-2.4 5.2-1.6 6.6.8' stroke='%2300e5ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="/static/css/icons.css?v=20261130t19a">
-    <link rel="stylesheet" href="/static/css/style.css?v=20261130t19a">
+    <link rel="stylesheet" href="/static/css/icons.css?v=20261130ux1">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261130ux1">
     <!-- 前端程式拆成多個一般 <script defer>（不用 module / 不用建置）：放在 head 與 CSS 平行下載，載入順序不變、共用同一個全域範圍 -->
-    <script src="/static/js/app/01-core.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/02-guilds.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/03-artwork.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/04-live.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/05-lists.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/06-controls.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/07-tabs-init.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/08-effects.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/09-npview.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/10-panels.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/11-mylist.js?v=20261130t19a" defer></script>
+    <script src="/static/js/app/01-core.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/02-guilds.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/03-artwork.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/04-live.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/05-lists.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/06-controls.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/07-tabs-init.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/08-effects.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/09-npview.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/10-panels.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/11-mylist.js?v=20261130ux1" defer></script>
 </head>
 <body>
     <div class="stroke-bg" aria-hidden="true"><svg viewBox="0 0 1400 900" fill="none" preserveAspectRatio="xMidYMid slice">
@@ -96,6 +96,7 @@
                     <!-- 子選單（像 Chrome 選單的 ›）：桌面從齒輪選單旁邊展開，手機在選單內換頁；快捷鍵也能按 ? 開 -->
                     <div class="kbd-help status-pop set-fly" id="statusPop" role="dialog" aria-label="機器人狀態" tabindex="-1" hidden>
                         <div class="kbd-head"><button class="kbd-close set-back" id="statusClose" type="button" aria-label="返回設定選單"><i class="fas fa-chevron-left"></i></button><span>機器人狀態</span></div>
+                        <p class="st-stale" id="statusStale" role="status" hidden></p>
                         <dl class="kbd-list st-list">
                             <dt>Discord</dt><dd data-k="ready">…</dd>
                             <dt>主連線延遲</dt><dd data-k="latency">…</dd>
@@ -162,6 +163,8 @@
                 </div>
             </div>
         </header>
+        <!-- 離線提示列（SSE 斷線時出現；固定定位不推版面）。藥丸寫「離線」之外再給一句說清楚 -->
+        <div class="offline-bar" id="offlineBar" role="status" hidden><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>連不到機器人：畫面停在最後收到的狀態，恢復後會自動更新</span></div>
 
         <!-- ================== 主體 ================== -->
         <div class="app-main-wrapper">

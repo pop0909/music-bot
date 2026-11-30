@@ -89,7 +89,8 @@ function flushVolume() {
     const v = _volPending; _volPending = null;
     _volLastSent = performance.now();
     _volHoldUntil = _volLastSent + 1500;
-    API.volume(v);
+    // 離線 / 逾時：明確告訴使用者沒送出（同一則 'net' 提示，不會拖一下跳一堆），再抓回伺服器的真實音量
+    API.volume(v).then(r => { if (r && r.network) { showToast(r.message, 'error', { key: 'net' }); _volHoldUntil = 0; resyncSoon(150); } });
 }
 function setVolumeQuick(v, label) {
     if (!volKnown) return;
@@ -139,8 +140,9 @@ async function clearQueue() {
         danger: true,
     });
     if (!ok) return;
-    await API.queueClear();
-    showToast('\u{1F5D1}️ 已清空佇列', 'warning');
+    const r = await API.queueClear();
+    if (actionFailed(r)) { reportActionResult(r); return; }   // 失敗（含離線）：不要假裝清空了
+    showToast('\u{1F5D1}️ 已清空佇列', 'warning', { key: ACTION_TOAST_KEY, ms: 2500 });
     state.queue = [];
     renderQueueFromCache();
 }

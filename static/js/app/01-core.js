@@ -332,6 +332,23 @@ function httpErrorText(code) {
     if (code >= 500) return '機器人暫時沒有回應，請稍後再試';
     return '操作失敗，請重新整理頁面再試';
 }
+// 請求逾時：連線本身沒回應（斷網、半開連線）時不要一直掛著，逾時跟網路錯誤走同一句提示。
+// 伺服器自己處理太久會在約 15 秒時回 202「處理中」（RUN_ASYNC_TIMEOUT），所以一般請求給 20 秒，
+// 搜尋 / 解析網址 / 匯入這種本來就慢的請求給 60 秒；不要比伺服器先放棄，否則「處理中」會被誤報成連不到。
+const API_TIMEOUT_MS = 20000, API_SLOW_TIMEOUT_MS = 60000;
+const API_SLOW_PATHS = ['/api/search', '/api/resolve-url', '/api/import', '/api/queue/add-batch'];
+function apiTimeoutFor(method, path) {
+    const p = String(path).split('?')[0];
+    return API_SLOW_PATHS.includes(p) ? API_SLOW_TIMEOUT_MS : API_TIMEOUT_MS;
+}
+// 舊瀏覽器沒有 AbortSignal.timeout：自己用 AbortController + setTimeout
+function fetchWithTimeout(url, opts, ms) {
+    if (typeof AbortController === 'undefined') return fetch(url, opts);
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    return fetch(url, Object.assign({}, opts, { signal: ctl.signal })).finally(() => clearTimeout(t));
+}
+const API_NET_MSG = '連不到機器人，請檢查網路後再試';
 async function api(method, path, body = null) {
     const key = apiKey(method, path);
     const f = apiFail.get(key);
@@ -341,7 +358,7 @@ async function api(method, path, body = null) {
     try {
         const opts = { method, headers: { 'Content-Type': 'application/json' } };
         if (body) opts.body = JSON.stringify(body);
-        const res = await fetch(path, opts);
+        const res = await fetchWithTimeout(path, opts, apiTimeoutFor(method, path));
         if (res.status === 401) { goLogin(); return { status: 'error', message: '請先登入', auth: true }; }
         if (res.status >= 500 || res.status === 429) apiNoteFail(key);
         else if (f) apiFail.delete(key);
@@ -353,7 +370,7 @@ async function api(method, path, body = null) {
     } catch (err) {
         apiNoteFail(key);
         console.error(`API Error [${method} ${path}]:`, err);
-        return { status: 'error', message: '連不到機器人，請檢查網路後再試', network: true };
+        return { status: 'error', message: API_NET_MSG, network: true, timeout: !!(err && err.name === 'AbortError') };
     }
 }
 

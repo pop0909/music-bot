@@ -106,8 +106,11 @@ class Feel2(unittest.TestCase):
         self.assertIn("_skipHoldUntil = now + 700;", body)
         self.assertIn(".finally(", body)          # 伺服器回應後解除
         self.assertIn("setTimeout(() => { _skipBusy = false; }, 5000)", body)   # 沒回應也最多擋 5 秒
-        # 樂觀更新仍在送出之前
-        self.assertLess(body.index("showToast('⏭️ 已跳過'"), body.index("API.skip()"))
+        # 進度歸零的樂觀更新仍在送出之前；「已跳過」提示改成伺服器回應後才出（PR-UX-1：離線不會先說已跳過）
+        self.assertLess(body.index("setProgress(0)"), body.index("API.skip()"))
+        self.assertIn("if (!state.sseOffline) { setProgress(0);", body)
+        self.assertNotIn("showToast('⏭️ 已跳過'", body)
+        self.assertIn("reportActionResult(r, { msg: '⏭️ 已跳過' })", body)
 
     def test_all_skip_paths_use_guard(self):
         # 按鈕、快捷鍵都走 skipSong，沒有別處直接呼叫 API.skip
