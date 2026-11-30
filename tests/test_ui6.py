@@ -26,7 +26,8 @@ def _slice(start, end):
 
 class QueueReorder(unittest.TestCase):
     def test_handle_is_keyboard_and_touch_friendly(self):
-        self.assertIn('class="drag-handle" tabindex="0" role="button"', JS)
+        # PR-UX-3：把手改成 roving（tabindex=-1，在列上按 ← 到把手），↑ ↓ 搬移不變
+        self.assertIn('class="drag-handle" tabindex="-1" role="button"', JS)
         body = _slice("function bindQueueDrag(", "\nlet _qKeyBusy")
         for frag in ("'ArrowUp'", "'ArrowDown'", "'Home'", "'End'", "e.stopPropagation()", "commitQueueMove(list, div, items, from, to, true)"):
             self.assertIn(frag, body)

@@ -16,20 +16,20 @@
       if (t.dataset.err === 'avatar-badge' && t.parentNode) t.parentNode.classList.remove('has-avatar'); t.remove(); }, true);
     </script>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Cpath d='M14.1 25.6c.4-7.2-.2-14.1 1.1-21.2 2.8 1 6.6 2.4 9.4 4.8-1.6 1.4-3.8 2.6-6.2 3.3' stroke='%23ff2e97' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M13.8 24.8c-3.6 2.2-7.2-.4-5.4-3.5 1.5-2.4 5.2-1.6 6.6.8' stroke='%2300e5ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="/static/css/icons.css?v=20261130ux2">
-    <link rel="stylesheet" href="/static/css/style.css?v=20261130ux2">
+    <link rel="stylesheet" href="/static/css/icons.css?v=20261130ux3">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261130ux3">
     <!-- 前端程式拆成多個一般 <script defer>（不用 module / 不用建置）：放在 head 與 CSS 平行下載，載入順序不變、共用同一個全域範圍 -->
-    <script src="/static/js/app/01-core.js?v=20261130ux2" defer></script>
-    <script src="/static/js/app/02-guilds.js?v=20261130ux2" defer></script>
-    <script src="/static/js/app/03-artwork.js?v=20261130ux2" defer></script>
-    <script src="/static/js/app/04-live.js?v=20261130ux2" defer></script>
-    <script src="/static/js/app/05-lists.js?v=20261130ux2" defer></script>
-    <script src="/static/js/app/06-controls.js?v=20261130ux2" defer></script>
-    <script src="/static/js/app/07-tabs-init.js?v=20261130ux2" defer></script>
-    <script src="/static/js/app/08-effects.js?v=20261130ux2" defer></script>
-    <script src="/static/js/app/09-npview.js?v=20261130ux2" defer></script>
-    <script src="/static/js/app/10-panels.js?v=20261130ux2" defer></script>
-    <script src="/static/js/app/11-mylist.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/01-core.js?v=20261130ux3" defer></script>
+    <script src="/static/js/app/02-guilds.js?v=20261130ux3" defer></script>
+    <script src="/static/js/app/03-artwork.js?v=20261130ux3" defer></script>
+    <script src="/static/js/app/04-live.js?v=20261130ux3" defer></script>
+    <script src="/static/js/app/05-lists.js?v=20261130ux3" defer></script>
+    <script src="/static/js/app/06-controls.js?v=20261130ux3" defer></script>
+    <script src="/static/js/app/07-tabs-init.js?v=20261130ux3" defer></script>
+    <script src="/static/js/app/08-effects.js?v=20261130ux3" defer></script>
+    <script src="/static/js/app/09-npview.js?v=20261130ux3" defer></script>
+    <script src="/static/js/app/10-panels.js?v=20261130ux3" defer></script>
+    <script src="/static/js/app/11-mylist.js?v=20261130ux3" defer></script>
 </head>
 <body>
     <div class="stroke-bg" aria-hidden="true"><svg viewBox="0 0 1400 900" fill="none" preserveAspectRatio="xMidYMid slice">
@@ -56,6 +56,8 @@
 
         <!-- ================== 頂欄 ================== -->
         <header class="app-header">
+            <h1 class="sr-only">MusicBot 音樂機器人面板</h1>
+            <p class="sr-only" id="srStatus" role="status" aria-live="polite"></p>
             <div class="logo">
                 <span class="logo-mark"><svg class="stroke-ico stroke-note" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path class="s-cyan" d="M14.1 25.6c.4-7.2-.2-14.1 1.1-21.2 2.8 1 6.6 2.4 9.4 4.8-1.6 1.4-3.8 2.6-6.2 3.3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path class="s-pink" d="M13.8 24.8c-3.6 2.2-7.2-.4-5.4-3.5 1.5-2.4 5.2-1.6 6.6.8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
                 <span class="logo-text">Music<span>Bot</span></span>
@@ -152,7 +154,8 @@
                             <dt><kbd>S</kbd></dt><dd>隨機播放 開 / 關</dd>
                             <dt><kbd>Esc</kbd></dt><dd>收合播放畫面 / 關閉說明</dd>
                             <dt><kbd>?</kbd></dt><dd>顯示 / 隱藏這個說明</dd>
-                            <dt><i class="fas fa-grip-vertical" aria-label="佇列把手"></i> + <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>移動佇列裡的歌（Tab 到把手）</dd>
+                            <dt><i class="fas fa-grip-vertical" aria-label="佇列把手"></i> + <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>移動佇列裡的歌（在列上按 ← 到把手）</dd>
+                            <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>清單每列只停一次 Tab；用左右鍵換這列的按鈕</dd>
                         </dl>
                         <p class="kbd-note">在輸入框打字時不會觸發。進度條可點擊或拖曳跳轉。</p>
                     </div>
@@ -248,7 +251,7 @@
 
     <!-- ================== 展開的播放畫面（點底部播放列開啟） ================== -->
     
-    <div class="np-view" id="npView" aria-hidden="true" role="dialog" aria-label="正在播放">
+    <div class="np-view" id="npView" aria-hidden="true" inert role="dialog" aria-label="正在播放">
         <div class="np-view-inner">
             <section class="np-stage np-card" id="npStage">
                 <div class="np-stage-top">
@@ -262,7 +265,7 @@
                     <div class="equalizer" id="equalizer" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
                 </div>
                 <div class="np-meta">
-                    <h1 class="song-title" id="songTitle">尚未播放</h1>
+                    <h2 class="song-title" id="songTitle">尚未播放</h2>
                     <div class="song-url" id="songUrl"></div>
                     <div class="progress-bar np-progress" id="npProgressBar" title="點擊或拖曳以跳轉"><div class="progress-fill" id="npProgressFill"></div></div>
                     <div class="np-time" id="npTime">0:00 / 0:00</div>
@@ -393,24 +396,24 @@
 
     <!-- 編輯 Modal -->
     <div class="modal-overlay" id="editModal">
-        <div class="modal glass">
+        <div class="modal glass" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
             <div class="modal-header">
                 <h3 id="modalTitle">編輯歌曲</h3>
-                <button class="modal-close" id="modalClose" aria-label="關閉"><i class="fas fa-xmark"></i></button>
+                <button class="modal-close" id="modalClose" type="button" aria-label="關閉"><i class="fas fa-xmark" aria-hidden="true"></i></button>
             </div>
             <div class="modal-body">
                 <div class="form-group">
-                    <label>YouTube 網址</label>
+                    <label for="editUrl">歌曲網址</label>
                     <input type="text" class="form-input" id="editUrl" placeholder="https://www.youtube.com/watch?v=… 或 B 站網址">
                 </div>
                 <div class="form-group">
-                    <label>歌曲標題</label>
+                    <label for="editTitle">歌曲標題</label>
                     <input type="text" class="form-input" id="editTitle" placeholder="輸入歌曲名稱">
                 </div>
             </div>
             <div class="modal-footer">
-                <button class="btn-sm" id="modalCancel">取消</button>
-                <button class="btn-sm gold" id="modalConfirm">儲存</button>
+                <button class="btn-sm" id="modalCancel" type="button">取消</button>
+                <button class="btn-sm gold" id="modalConfirm" type="button">儲存</button>
             </div>
         </div>
     </div>

@@ -180,7 +180,11 @@ function showToast(msg, type = 'success', opts = null) {
         }
     }
     let c = document.querySelector('.toast-container');
-    if (!c) { c = document.createElement('div'); c.className = 'toast-container'; document.body.appendChild(c); }
+    if (!c) {
+        c = document.createElement('div'); c.className = 'toast-container';
+        c.setAttribute('role', 'status'); c.setAttribute('aria-live', 'polite');   // 讀屏會唸出新提示
+        document.body.appendChild(c);
+    }
     const t = document.createElement('div');
     t.className = `toast ${type}`;
     const icons = { success: '✅', error: '❌', warning: '⚠️' };
@@ -204,6 +208,13 @@ function showToast(msg, type = 'success', opts = null) {
     }
     const timer = hideLater(t);
     if (key) _toastByKey.set(key, { t, msg: m, ic, timer });
+}
+// 只給讀屏唸的一句話（畫面上看不到；#srStatus 是 role=status 的隱藏區）
+function announce(msg) {
+    const r = document.getElementById('srStatus');
+    if (!r) return;
+    r.textContent = '';
+    requestAnimationFrame(() => { r.textContent = msg; });   // 清空再填，同一句也會再唸一次
 }
 // 加入佇列的結果提示：排在第幾首 / 即將播放（後端舊版沒有 position 時退回一般訊息）
 function toastAdded(r, title) {

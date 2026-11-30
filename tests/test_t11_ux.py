@@ -125,7 +125,7 @@ class UrlDialogStaysOpen(unittest.TestCase):
         body = js[i:js.index("\n}", i)]
         self.assertIn("if (urlErr) { showToast(urlErr, 'error'); return; }", body)
         self.assertIn("if (!r || r.status === 'error')", body)
-        close_at = body.index("$('editModal').classList.remove('active')")
+        close_at = body.index("closeEditModal()")
         err_at = body.index("if (!r || r.status === 'error')")
         self.assertLess(err_at, close_at)
 

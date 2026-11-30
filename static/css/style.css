@@ -2458,3 +2458,10 @@ textarea:focus-visible,
     background: color-mix(in srgb, var(--warning) 10%, transparent); }
 .st-stale[hidden] { display: none; }
 .status-pop.is-stale .st-list dd { opacity: .55; }
+
+/* ==================== 無障礙（PR-UX-3）==================== */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* 搜尋結果可以用鍵盤選 */
+.search-result-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 淺色主題佇列徽章：#d6006f 在粉底上只有 3.94，加深到約 6:1（AA） */
+:where(html[data-theme="light"]) .queue-badge-pos { color: #9d0055; }

@@ -59,8 +59,8 @@ async def toasts(pg):
     return await pg.eval_on_selector_all(".toast-container .toast", "els => els.filter(e => !e._leaving && getComputedStyle(e).opacity !== '0').map(e => e.textContent.trim())")
 
 
-async def open_page(br, base, theme, w, h):
-    ctx = await br.new_context(viewport={"width": w, "height": h}, color_scheme=theme, locale="zh-TW",
+async def open_page(br, base, theme, w, h, bypass_csp=False):
+    ctx = await br.new_context(viewport={"width": w, "height": h}, color_scheme=theme, locale="zh-TW", bypass_csp=bypass_csp,
                                is_mobile=w < 600, has_touch=w < 600, device_scale_factor=2 if w < 600 else 1)
     cut = {"on": False}
 
@@ -228,6 +228,82 @@ async def scene_pr2(br, base, theme, w, h):
         REPORT["checks"][f"{tag}_root150_search"] = await pg.evaluate(SEARCH_PROBE)
         await shot(pg, f"{tag}_04_root150")
         await ctx.close()
+
+
+AXE = next((p for p in ("/workspace/t16-work/node_modules/axe-core/axe.min.js", "/workspace/music-bot-ui-audit/axe.min.js") if os.path.exists(p)), None)
+
+
+async def run_axe(pg):
+    if not AXE:
+        return None
+    await pg.add_script_tag(path=AXE)
+    r = await pg.evaluate("""async () => { const r = await axe.run(document, { resultTypes: ['violations'] });
+      return r.violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, t: v.nodes.slice(0, 3).map(n => n.target.join(' ')) })); }""")
+    return r
+
+
+async def tab_walk(pg, start, stop_sel, limit=80):
+    """從 start 開始按 Tab，數到 stop_sel 要按幾次（到不了回 None）；同時記錄有沒有停在看不到 / 收合畫面裡的元素"""
+    await pg.focus(start)
+    hidden_hits = 0
+    for i in range(1, limit + 1):
+        await pg.keyboard.press("Tab")
+        info = await pg.evaluate("""(sel) => { const a = document.activeElement; const r = a.getBoundingClientRect();
+          return { hit: a.matches(sel), hidden: !!a.closest('#npView') && !npOpen, off: r.bottom < 0 || r.top > innerHeight }; }""", stop_sel)
+        if info["hidden"]:
+            hidden_hits += 1
+        if info["hit"]:
+            return i, hidden_hits
+    return None, hidden_hits
+
+
+async def scene_pr3(br, base, theme, w, h):
+    tag = f"{theme}_{w}"
+    ctx, pg, cut, errs = await open_page(br, base, theme, w, h, bypass_csp=True)
+    await ensure_playing(pg)
+    await pg.wait_for_timeout(800)
+    c = REPORT["checks"]
+    c[f"{tag}_tabs_search_to_play"] = await tab_walk(pg, "#searchInput", "#btnPlay")
+    # 搜尋結果用鍵盤選
+    await pg.fill("#searchInput", "測試")
+    await pg.keyboard.press("Enter")
+    try:
+        await pg.wait_for_selector(".search-result-item", timeout=8000)
+        await pg.focus("#searchInput")
+        await pg.keyboard.press("ArrowDown")
+        c[f"{tag}_search_arrowdown_focuses_result"] = await pg.evaluate("() => document.activeElement.classList.contains('search-result-item')")
+        c[f"{tag}_search_result_focusable"] = await pg.evaluate("() => document.querySelector('.search-result-item').tabIndex === 0")
+        await shot(pg, f"{tag}_01_search_keyboard")
+        await pg.keyboard.press("Escape")
+    except Exception as e:
+        c[f"{tag}_search"] = f"no results: {e}"[:120]
+    await pg.fill("#searchInput", "")
+    await pg.evaluate("() => { el.searchResults.innerHTML = ''; document.activeElement.blur(); }")
+    # 編輯窗：焦點鎖在裡面、關閉還原
+    await pg.evaluate("() => document.querySelector('.tab-btn[data-tab=\"playlist\"], #tabBtnPlaylist') && document.querySelector('.tab-btn[data-tab=\"playlist\"], #tabBtnPlaylist').click()")
+    eb = pg.locator("#playlistList .list-item .btn-edit").first
+    if await eb.count():
+        await eb.focus()
+        await pg.keyboard.press("Enter")
+        await pg.wait_for_timeout(300)
+        seq = []
+        for _ in range(6):
+            await pg.keyboard.press("Tab")
+            seq.append(await pg.evaluate("() => document.activeElement.id || document.activeElement.className"))
+        c[f"{tag}_edit_modal_tab_cycle"] = seq
+        await shot(pg, f"{tag}_02_edit_modal")
+        await pg.keyboard.press("Escape")
+        await pg.wait_for_timeout(200)
+        c[f"{tag}_edit_modal_focus_returns"] = await pg.evaluate("() => document.activeElement.classList.contains('btn-edit')")
+    c[f"{tag}_axe_home"] = await run_axe(pg)
+    await shot(pg, f"{tag}_03_home")
+    # 展開畫面
+    await pg.evaluate("() => openNpView()"); await pg.wait_for_timeout(700)
+    c[f"{tag}_axe_np"] = await run_axe(pg)
+    await shot(pg, f"{tag}_04_np_open")
+    if errs:
+        problem(f"{tag} 頁面錯誤：{errs[:3]}")
+    await ctx.close()
 
 
 async def sse_release_check(br, base):

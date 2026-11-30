@@ -219,7 +219,7 @@ class Frontend(unittest.TestCase):
         html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
         self.assertIn('data-tab="mylists"', html)
         self.assertIn('id="tabMylists"', html)
-        self.assertIn("/static/js/app/01-core.js?v=20261130ux2", html)
+        self.assertIn("/static/js/app/01-core.js?v=20261130ux3", html)
         js = read_app_js()
         self.assertIn("'/api/ext/lists'", js)
 
@@ -434,7 +434,7 @@ class PopoverLayering(unittest.TestCase):
         js = read_app_js()
         self.assertIn("open(false); }, { capture: true, passive: true });", js)
         self.assertIn("if (e.key === 'Escape') closeMenus();", js)
-        self.assertIn("$('editModal').classList.contains('active')) $('editModal').classList.remove('active');", js)
+        self.assertIn("if (e.key === 'Escape') closeEditModal();", js)   # PR-UX-3：Esc 關編輯窗並還原焦點
 
 
 class CustomDropdown(unittest.TestCase):

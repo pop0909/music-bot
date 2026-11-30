@@ -181,13 +181,13 @@ const ML = (() => {
                 <span class="item-index"><i class="fas fa-chevron-right ml-chev"></i></span>
                 <span class="item-title ml-title"><span class="ml-name">${escapeHtml(pl.name)}</span><span class="item-by">${pl.count} 首</span></span>
                 <div class="item-actions">
-                    <button class="item-btn btn-play" data-a="play" title="加入佇列"><i class="fas fa-play"></i></button>
-                    <button class="item-btn" data-a="shuffle" title="隨機加入佇列"><i class="fas fa-random"></i></button>
-                    <button class="item-btn ml-opt" data-a="addcur" title="加入目前播放的歌"><i class="fas fa-plus"></i></button>
-                    <button class="item-btn ml-opt" data-a="addurl" title="用網址加歌"><i class="fas fa-link"></i></button>
-                    <button class="item-btn btn-edit ml-opt" data-a="rename" title="重新命名"><i class="fas fa-pen"></i></button>
-                    <button class="item-btn btn-remove ml-opt" data-a="delete" title="刪除歌單"><i class="fas fa-trash-alt"></i></button>
-                    <button class="item-btn ml-more" data-a="more" title="更多" aria-label="更多"><i class="fas fa-ellipsis-h"></i></button>
+                    <button class="item-btn btn-play" data-a="play" title="加入佇列" aria-label="加入佇列"><i class="fas fa-play" aria-hidden="true"></i></button>
+                    <button class="item-btn" data-a="shuffle" tabindex="-1" title="隨機加入佇列" aria-label="隨機加入佇列"><i class="fas fa-random" aria-hidden="true"></i></button>
+                    <button class="item-btn ml-opt" data-a="addcur" tabindex="-1" title="加入目前播放的歌" aria-label="加入目前播放的歌"><i class="fas fa-plus" aria-hidden="true"></i></button>
+                    <button class="item-btn ml-opt" data-a="addurl" tabindex="-1" title="用網址加歌" aria-label="用網址加歌"><i class="fas fa-link" aria-hidden="true"></i></button>
+                    <button class="item-btn btn-edit ml-opt" data-a="rename" tabindex="-1" title="重新命名" aria-label="重新命名"><i class="fas fa-pen" aria-hidden="true"></i></button>
+                    <button class="item-btn btn-remove ml-opt" data-a="delete" tabindex="-1" title="刪除歌單" aria-label="刪除歌單"><i class="fas fa-trash-alt" aria-hidden="true"></i></button>
+                    <button class="item-btn ml-more" data-a="more" tabindex="-1" title="更多" aria-label="更多"><i class="fas fa-ellipsis-h" aria-hidden="true"></i></button>
                 </div>
             </div>
             <div class="ml-menu">
@@ -395,10 +395,12 @@ if (isTabShown('mylists')) ML.render();     // 寬螢幕：右側面板一開始
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'sel cdd-btn';
         btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
-        btn.setAttribute('aria-label', sel.getAttribute('aria-label') || (kind === 'voice' ? '語音頻道' : '伺服器'));
+        // 可讀名稱要包含畫面上的文字（例如「伺服器：測試伺服器」），render() 時跟著更新；不再寫死跟可見文字不符的 label
+        const kindName = kind === 'voice' ? '語音頻道' : '伺服器';
         const label = document.createElement('span'); label.className = 'cdd-label'; btn.appendChild(label);
         const list = document.createElement('div');
         list.className = 'cdd-list'; list.setAttribute('role', 'listbox'); list.hidden = true;
+        list.setAttribute('aria-label', kindName);
         list.id = sel.id + 'List'; btn.setAttribute('aria-controls', list.id);
         wrap.appendChild(btn); wrap.appendChild(list);
         let active = -1, items = [];
@@ -423,6 +425,8 @@ if (isTabShown('mylists')) ML.render();     // 寬螢幕：右側面板一開始
             const p = cur && cur.value ? parse(cur) : null;
             const ph = kind === 'voice' ? '選擇語音頻道' : '選擇伺服器';
             setText(label, p ? shortName(p.name) : ph);
+            const nm = p ? `${kindName}：${shortName(p.name)}` : ph;
+            if (btn.getAttribute('aria-label') !== nm) btn.setAttribute('aria-label', nm);
             if (p) label.title = p.name; else label.removeAttribute('title');
             btn.classList.toggle('placeholder', !p);
             btn.classList.toggle('bot-here', !!(p && (p.icon === '\u{1F7E2}' || p.icon === '🟢')));
