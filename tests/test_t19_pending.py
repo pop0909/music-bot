@@ -33,6 +33,7 @@ class LoopThread:
         self.p.stop()
         self.loop.call_soon_threadsafe(self.loop.stop)
         self.t.join(2)
+        self.loop.close()
 
 
 class RunAsync(unittest.TestCase):

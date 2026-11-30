@@ -279,6 +279,7 @@ def _fetch_into(e, a, b, out):
             log.warning(f"[分段代理] 上游 {rng} 失敗（第 {attempt + 1}/{RETRIES} 次）：{ex!r}"[:300])
         except Exception as ex:
             code = getattr(ex, "code", None)
+            _close_http_error(ex)
             if code in REFRESH_STATUS and written == 0 and cold_waits < COLD_MAX_WAITS and _url_age(e) < COLD_WINDOW:
                 # 剛出生的網址：YouTube 前 1 秒左右會 403，等一下用同一個網址再要就好（重新解析只會拿到另一個新網址）
                 if not cold_waits:
@@ -305,6 +306,15 @@ def _fetch_into(e, a, b, out):
             time.sleep(0.3 * (attempt + 1))
     log.error(f"[分段代理] 上游 {a + written}-{b} 重試 {RETRIES} 次仍失敗（這段已轉 {written} bytes）")
     return written
+
+
+def _close_http_error(ex):
+    """HTTPError 帶著上游回應（含連線）：不關的話要等 GC 才釋放 socket（ResourceWarning: unclosed socket）"""
+    if isinstance(ex, urllib.error.HTTPError):
+        try:
+            ex.close()
+        except Exception:
+            pass
 
 
 WARM_BYTES = 64 * 1024      # 暖網址只要前 64KB（約 1 秒音訊）
@@ -339,6 +349,7 @@ def warm_url(url, headers=None, nbytes=WARM_BYTES, sleep=time.sleep):
                     return True
         except Exception as ex:
             code = getattr(ex, "code", None)
+            _close_http_error(ex)
             if code in REFRESH_STATUS and _url_age(e) < COLD_WINDOW and tries <= COLD_MAX_WAITS:
                 sleep(COLD_POLL)
                 continue

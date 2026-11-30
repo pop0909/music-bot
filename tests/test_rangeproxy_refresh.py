@@ -84,7 +84,7 @@ class RangeProxyRecovery(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.up.shutdown()
+        cls.up.shutdown(); cls.up.server_close()
 
     def setUp(self):
         _Up.mode = {}

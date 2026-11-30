@@ -50,7 +50,7 @@ class RangeProxy(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.up.shutdown()
+        cls.up.shutdown(); cls.up.server_close()
 
     def setUp(self):
         _Up.seen.clear()
@@ -162,7 +162,7 @@ class RangeProxyFfmpeg(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.up.shutdown(); shutil.rmtree(cls.d, ignore_errors=True)
+        cls.up.shutdown(); cls.up.server_close(); shutil.rmtree(cls.d, ignore_errors=True)
 
     def decode(self, *pre):
         with mock.patch.object(rangeproxy, "eligible", return_value=len(self.data)):
