@@ -235,7 +235,7 @@ def _wake_on_action():
 
 @flask_app.after_request
 def _renew_login(resp):
-    """登入 cookie 簽發超過 1 天 → 重發一張新的（再 400 天）；串流回應不動"""
+    """登入 cookie 簽發超過 1 天 → 重發一張新的（再 90 天）；串流回應不動"""
     ident = g.get("renew_login")
     if ident and not resp.is_streamed:
         value = webauth.make_cookie_value(ident)

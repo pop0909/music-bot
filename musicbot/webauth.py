@@ -23,8 +23,8 @@ from .config import log
 from . import extmembers
 
 COOKIE = "v6_session"
-MAX_AGE = 400 * 86400           # cookie 有效期：瀏覽器上限約 400 天（Chrome 會把更長的截成 400 天）
-RENEW_AFTER = 86400             # 有在用就續期：cookie 簽發超過 1 天，下次請求時重新發一張（又是 400 天）
+MAX_AGE = 90 * 86400            # cookie 有效期 90 天（舊版 400 天）；伺服器端驗簽時也檢查，被偷的舊 cookie 最多用 90 天
+RENEW_AFTER = 86400             # 有在用就續期：cookie 簽發超過 1 天，下次請求時重新發一張（又是 90 天）→ 常用的人不會被登出
 # 伺服器端不設過期：只看簽章 + 每個請求核對金鑰是否仍有效（停用 / 刪除 / 重設 / 換 EXT_TOKEN → 立刻登出）
 MAX_FAILS = 5                   # 連續輸錯幾次就鎖
 LOCK_SECS = 10 * 60             # 鎖多久
@@ -131,7 +131,7 @@ def parse_cookie(value):
     if not value or len(value) > 512:
         return None, None
     try:
-        data, ts = _serializer().loads(value, return_timestamp=True)
+        data, ts = _serializer().loads(value, max_age=MAX_AGE, return_timestamp=True)   # 超過 90 天 → SignatureExpired
     except BadSignature:
         return None, None
     except Exception:

@@ -129,7 +129,7 @@ class LoginFlow(Base):
         self.assertIn("HttpOnly", sc)
         self.assertIn("Secure", sc)
         self.assertIn("SameSite=Lax", sc)
-        self.assertIn("Max-Age=34560000", sc)                # 400 天（瀏覽器上限）
+        self.assertIn("Max-Age=7776000", sc)                 # 90 天（t19：400 → 90 天）
         self.assertNotIn(OWN, sc)                       # cookie 不含金鑰本身
         self.assertEqual(self.get("/").status_code, 200)
         me = self.get("/api/me").get_json()
@@ -171,12 +171,16 @@ class LoginFlow(Base):
         r = self.c.post("/login", data={"key": OWN}, headers={"Host": HOST, "Origin": "https://evil.com"})
         self.assertEqual(r.status_code, 403)
 
-    def test_session_never_expires_server_side(self):
-        # 只要輸入一次：伺服器不設過期，幾年後拿舊 cookie 來也照樣有效（只要金鑰沒被停用 / 重設）
+    def test_session_expires_server_side_after_90_days(self):
+        # t19：伺服器端驗簽也檢查 90 天（被偷的舊 cookie 不會永久有效）；有在用會每天續期，所以常用的人不受影響
         self.login(OWN)
         real = time.time
-        with mock.patch("time.time", lambda: real() + 10 * 365 * 86400):
-            self.assertEqual(self.get("/api/me").status_code, 200)
+        with mock.patch("time.time", lambda: real() + 89 * 86400):
+            self.assertEqual(self.c.get("/api/me", headers={"Host": HOST}).status_code, 200)
+        c2 = self.client()
+        self.login(OWN, c=c2)
+        with mock.patch("time.time", lambda: real() + 91 * 86400):
+            self.assertEqual(c2.get("/api/me", headers={"Host": HOST}).status_code, 401)
 
     def test_sliding_renewal(self):
         self.login(OWN)
@@ -189,7 +193,7 @@ class LoginFlow(Base):
             self.assertEqual(r.status_code, 200)
             sc = r.headers.get("Set-Cookie", "")
             self.assertIn(webauth.COOKIE + "=", sc)
-            self.assertIn("Max-Age=34560000", sc)
+            self.assertIn("Max-Age=7776000", sc)
             self.assertIn("HttpOnly", sc)
             new = self.c.get_cookie(webauth.COOKIE, domain=HOST).value
             self.assertNotEqual(old, new)
