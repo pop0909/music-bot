@@ -225,15 +225,14 @@ function togglePlay() {
         // 假設暫停成功
         state.isPaused = true;
         state.isPlaying = false;
-        showToast('⏸ 已暫停', 'success');
     } else if (wasPaused) {
         state.isPaused = false;
         state.isPlaying = true;
-        showToast('▶ 已恢復播放', 'success');
     } else {
         state.isPlaying = true;
-        showToast('▶ 開始播放', 'success');
     }
+    // 按鈕立即切換；文字提示等伺服器回應才出（失敗只留錯誤那一則）
+    const okMsg = wasPlaying ? '⏸ 已暫停' : wasPaused ? '▶ 已恢復播放' : '▶ 開始播放';
     updatePlayButton();
     updateStatusDot(state.isPlaying && !state.isPaused ? 'playing' : state.isPaused ? 'active' : 'inactive');
     updateEqualizer(state.isPlaying && !state.isPaused);
@@ -244,7 +243,7 @@ function togglePlay() {
     API.play().then(r => {
         _playHoldUntil = 0;
         if (actionFailed(r)) { Object.assign(state, prev); renderPlayState(); }
-        reportActionResult(r);
+        reportActionResult(r, { msg: okMsg });
     });
 }
 let _playHoldUntil = 0;
@@ -265,11 +264,9 @@ function skipSong() {
     _skipBusy = true;
     _skipHoldUntil = now + 700;
     const release = setTimeout(() => { _skipBusy = false; }, 5000);
-    // 樂觀更新
-    setProgress(0);
-    el.currentTime.textContent = '0:00';
-    showToast('⏭️ 已跳過', 'success');
-    API.skip().then(reportActionResult)  // SSE 會推送新歌資訊
+    // 樂觀更新（進度歸零）；「已跳過」等伺服器確認才提示
+    if (!state.sseOffline) { setProgress(0); el.currentTime.textContent = '0:00'; }   // 離線時不假裝已經換歌
+    API.skip().then(r => reportActionResult(r, { msg: '⏭️ 已跳過' }))  // SSE 會推送新歌資訊
         .finally(() => { clearTimeout(release); _skipBusy = false; });
 }
 
@@ -286,9 +283,8 @@ function stopPlayback() {
     state.queue = [];
     state.currentTitle = '';
     updateDocTitle();
-    showToast('⏹️ 已停止', 'warning');
     _playHoldUntil = performance.now() + 3000;
-    API.stop().then(r => { _playHoldUntil = 0; reportActionResult(r); });  // SSE 會立刻推送空狀態；失敗 → reportActionResult 馬上重抓狀態
+    API.stop().then(r => { _playHoldUntil = 0; reportActionResult(r, { msg: '⏹️ 已停止', type: 'warning' }); });  // SSE 會立刻推送空狀態；失敗 → reportActionResult 馬上重抓狀態
 }
 
 // ==================== UI 更新 ====================
@@ -306,10 +302,26 @@ function updatePlayButton() {
     setTip(el.btnPlay, `${t} (Space)`, t);
 }
 
+// ==================== 離線（SSE 斷線）====================
+// 頂欄藥丸寫「離線」之外：上方一條輕量提示列（role=status）、進度停在最後位置、等化器停、
+// 狀態面板標成「上次的資料」。不做整頁變淡（對比與操作會更糟），控制鍵照常可按、失敗會明確提示。
+function setOffline(off) {
+    off = !!off;
+    if (off === !!state.sseOffline) return;
+    if (off) { state.posBase = curPos(); state.posAt = performance.now(); }   // 先凍結進度，再標離線
+    state.sseOffline = off;
+    document.documentElement.classList.toggle('is-offline', off);
+    const bar = document.getElementById('offlineBar');
+    if (bar && bar.hidden === off) bar.hidden = !off;
+    if (off) updateEqualizer(false);
+    if (window.markStatusStale) window.markStatusStale(off);
+    updateStatusDot(off ? 'offline' : (state.isPlaying && !state.isPaused ? 'playing' : state.isPaused ? 'active' : 'idle'));
+    if (!off) updateEqualizer(state.isPlaying && !state.isPaused);
+}
 function updateStatusDot(mode) {
     // 真實狀態：播放中 / 已暫停 / 就緒（在語音、閒置）/ 💤 休眠中（休眠或不在語音）/ 離線（SSE 斷線）
-    if (mode === 'offline') state.sseOffline = true;
-    else if (state.sseOffline) mode = 'offline';
+    if (mode === 'offline' && !state.sseOffline) { setOffline(true); return; }
+    if (state.sseOffline) mode = 'offline';
     if (mode !== 'playing' && mode !== 'offline' && (state.asleep || state.voiceConnected === false)) mode = 'sleeping';
     setClass(el.statusDot, 'status-indicator ' + mode);
     const pill = el.statusDot.parentElement;

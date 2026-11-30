@@ -180,7 +180,11 @@ function showToast(msg, type = 'success', opts = null) {
         }
     }
     let c = document.querySelector('.toast-container');
-    if (!c) { c = document.createElement('div'); c.className = 'toast-container'; document.body.appendChild(c); }
+    if (!c) {
+        c = document.createElement('div'); c.className = 'toast-container';
+        c.setAttribute('role', 'status'); c.setAttribute('aria-live', 'polite');   // 讀屏會唸出新提示
+        document.body.appendChild(c);
+    }
     const t = document.createElement('div');
     t.className = `toast ${type}`;
     const icons = { success: '✅', error: '❌', warning: '⚠️' };
@@ -204,6 +208,13 @@ function showToast(msg, type = 'success', opts = null) {
     }
     const timer = hideLater(t);
     if (key) _toastByKey.set(key, { t, msg: m, ic, timer });
+}
+// 只給讀屏唸的一句話（畫面上看不到；#srStatus 是 role=status 的隱藏區）
+function announce(msg) {
+    const r = document.getElementById('srStatus');
+    if (!r) return;
+    r.textContent = '';
+    requestAnimationFrame(() => { r.textContent = msg; });   // 清空再填，同一句也會再唸一次
 }
 // 加入佇列的結果提示：排在第幾首 / 即將播放（後端舊版沒有 position 時退回一般訊息）
 function toastAdded(r, title) {
@@ -299,8 +310,8 @@ function syncModeMenu() {
     const on = [];
     if (loop) on.push(`循環（${loop}）`);
     if (shuffle) on.push('隨機');
-    if (auto) on.push('推薦');
-    if (norm) on.push('平衡');
+    if (auto) on.push('自動推薦');
+    if (norm) on.push('音量平衡');
     if (_sleepShort) on.push(`睡眠（${_sleepShort}）`);
     btn.classList.toggle('has-on', on.length > 0);
     const tip = on.length ? `播放模式：已開 ${on.join('、')}` : '播放模式：全部關閉';
@@ -332,6 +343,23 @@ function httpErrorText(code) {
     if (code >= 500) return '機器人暫時沒有回應，請稍後再試';
     return '操作失敗，請重新整理頁面再試';
 }
+// 請求逾時：連線本身沒回應（斷網、半開連線）時不要一直掛著，逾時跟網路錯誤走同一句提示。
+// 伺服器自己處理太久會在約 15 秒時回 202「處理中」（RUN_ASYNC_TIMEOUT），所以一般請求給 20 秒，
+// 搜尋 / 解析網址 / 匯入這種本來就慢的請求給 60 秒；不要比伺服器先放棄，否則「處理中」會被誤報成連不到。
+const API_TIMEOUT_MS = 20000, API_SLOW_TIMEOUT_MS = 60000;
+const API_SLOW_PATHS = ['/api/search', '/api/resolve-url', '/api/import', '/api/queue/add-batch'];
+function apiTimeoutFor(method, path) {
+    const p = String(path).split('?')[0];
+    return API_SLOW_PATHS.includes(p) ? API_SLOW_TIMEOUT_MS : API_TIMEOUT_MS;
+}
+// 舊瀏覽器沒有 AbortSignal.timeout：自己用 AbortController + setTimeout
+function fetchWithTimeout(url, opts, ms) {
+    if (typeof AbortController === 'undefined') return fetch(url, opts);
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    return fetch(url, Object.assign({}, opts, { signal: ctl.signal })).finally(() => clearTimeout(t));
+}
+const API_NET_MSG = '連不到機器人，請檢查網路後再試';
 async function api(method, path, body = null) {
     const key = apiKey(method, path);
     const f = apiFail.get(key);
@@ -341,7 +369,7 @@ async function api(method, path, body = null) {
     try {
         const opts = { method, headers: { 'Content-Type': 'application/json' } };
         if (body) opts.body = JSON.stringify(body);
-        const res = await fetch(path, opts);
+        const res = await fetchWithTimeout(path, opts, apiTimeoutFor(method, path));
         if (res.status === 401) { goLogin(); return { status: 'error', message: '請先登入', auth: true }; }
         if (res.status >= 500 || res.status === 429) apiNoteFail(key);
         else if (f) apiFail.delete(key);
@@ -353,7 +381,7 @@ async function api(method, path, body = null) {
     } catch (err) {
         apiNoteFail(key);
         console.error(`API Error [${method} ${path}]:`, err);
-        return { status: 'error', message: '連不到機器人，請檢查網路後再試', network: true };
+        return { status: 'error', message: API_NET_MSG, network: true, timeout: !!(err && err.name === 'AbortError') };
     }
 }
 

@@ -9,9 +9,12 @@ button { margin-top: 10px; padding: 8px 16px; border: 0; border-radius: 8px; bac
 <body>
 <h2>🎵 音樂機器人點歌 · 設定</h2>
 <p>貼上擁有者給你的金鑰（每位朋友各自一把；擁有者本人用 <code>token.txt</code>）。金鑰只存在這台電腦的瀏覽器，不要分享給別人。</p>
+<form id="form">
+<label for="tok">金鑰</label>
 <input id="tok" type="password" placeholder="EXT_TOKEN" autocomplete="off">
-<button id="save">儲存並測試</button>
-<div id="msg"></div>
+<button id="save" type="submit">儲存並測試</button>
+</form>
+<div id="msg" role="status"></div>
 <script src="api.js"></script>
 <script src="options.js"></script>
 </body></html>

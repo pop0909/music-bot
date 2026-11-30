@@ -132,15 +132,15 @@ const ML = (() => {
 
     async function call(method, path, body) {
         try {
-            const r = await fetch('/api/ext/lists' + path, { method, cache: 'no-store',
+            const r = await fetchWithTimeout('/api/ext/lists' + path, { method, cache: 'no-store',
                 headers: { 'Content-Type': 'application/json' },
-                body: body ? JSON.stringify(body) : undefined });
+                body: body ? JSON.stringify(body) : undefined }, API_TIMEOUT_MS);
             let j = {}; try { j = await r.json(); } catch (_) {}
             if (r.status === 401) { goLogin(); return { status: 'error', message: j.message, auth: true }; }
             if (!r.ok && j.status !== 'error') j.status = 'error';
             if (!j.message && !r.ok) j.message = '錯誤 ' + r.status;
             return j;
-        } catch (e) { return { status: 'error', message: '連線失敗' }; }
+        } catch (e) { return { status: 'error', message: API_NET_MSG, network: true }; }
     }
     // 同時只跑一個 refresh；期間又被要求 → 結束後再補一次（連續變更只會多抓一次）
     let again = false;
@@ -151,7 +151,7 @@ const ML = (() => {
     }
     async function doRefresh() {
         const j = await call('GET', '');
-        if (j.status !== 'ok') { if (j.message && !j.auth) showToast(j.message, 'error'); return; }
+        if (j.status !== 'ok') { if (j.message && !j.auth) showToast(j.message, 'error', j.network ? { key: 'net' } : null); return; }
         lists = j.lists || []; loaded = true;
         for (const id of [...songsCache.keys()]) if (!lists.some(p => p.id === id)) songsCache.delete(id);  // 展開中的歌單：draw() 先畫快取再重抓，不閃
         $('mlCount').textContent = `${j.you || ''} · ${lists.length}/${j.max_lists} 份`;
@@ -181,13 +181,13 @@ const ML = (() => {
                 <span class="item-index"><i class="fas fa-chevron-right ml-chev"></i></span>
                 <span class="item-title ml-title"><span class="ml-name">${escapeHtml(pl.name)}</span><span class="item-by">${pl.count} 首</span></span>
                 <div class="item-actions">
-                    <button class="item-btn btn-play" data-a="play" title="加入佇列"><i class="fas fa-play"></i></button>
-                    <button class="item-btn" data-a="shuffle" title="隨機加入佇列"><i class="fas fa-random"></i></button>
-                    <button class="item-btn ml-opt" data-a="addcur" title="加入目前播放的歌"><i class="fas fa-plus"></i></button>
-                    <button class="item-btn ml-opt" data-a="addurl" title="用網址加歌"><i class="fas fa-link"></i></button>
-                    <button class="item-btn btn-edit ml-opt" data-a="rename" title="重新命名"><i class="fas fa-pen"></i></button>
-                    <button class="item-btn btn-remove ml-opt" data-a="delete" title="刪除歌單"><i class="fas fa-trash-alt"></i></button>
-                    <button class="item-btn ml-more" data-a="more" title="更多" aria-label="更多"><i class="fas fa-ellipsis-h"></i></button>
+                    <button class="item-btn btn-play" data-a="play" title="加入佇列" aria-label="加入佇列"><i class="fas fa-play" aria-hidden="true"></i></button>
+                    <button class="item-btn" data-a="shuffle" tabindex="-1" title="隨機加入佇列" aria-label="隨機加入佇列"><i class="fas fa-random" aria-hidden="true"></i></button>
+                    <button class="item-btn ml-opt" data-a="addcur" tabindex="-1" title="加入目前播放的歌" aria-label="加入目前播放的歌"><i class="fas fa-plus" aria-hidden="true"></i></button>
+                    <button class="item-btn ml-opt" data-a="addurl" tabindex="-1" title="用網址加歌" aria-label="用網址加歌"><i class="fas fa-link" aria-hidden="true"></i></button>
+                    <button class="item-btn btn-edit ml-opt" data-a="rename" tabindex="-1" title="重新命名" aria-label="重新命名"><i class="fas fa-pen" aria-hidden="true"></i></button>
+                    <button class="item-btn btn-remove ml-opt" data-a="delete" tabindex="-1" title="刪除歌單" aria-label="刪除歌單"><i class="fas fa-trash-alt" aria-hidden="true"></i></button>
+                    <button class="item-btn ml-more" data-a="more" tabindex="-1" title="更多" aria-label="更多"><i class="fas fa-ellipsis-h" aria-hidden="true"></i></button>
                 </div>
             </div>
             <div class="ml-menu">
@@ -322,7 +322,7 @@ const ML = (() => {
     }
     async function importList() {
         let jobId = null;
-        const url = await askDialog({ title: '匯入歌單', message: '貼上 YouTube 播放清單（網址含 list=）或 Spotify 歌單／專輯網址，會建立一份新的個人歌單（不會加入佇列）。',
+        const url = await askDialog({ title: '匯入歌單', message: '貼上 YouTube 播放清單（網址含 list=）或 Spotify 歌單／專輯網址，會在「我的歌單」建立一份新歌單（不會加入佇列）。',
             input: { label: '歌單網址', placeholder: 'https://www.youtube.com/playlist?list=…', inputMode: 'url', required: '請貼上歌單網址',
                 validate: (u) => songUrlError(u) },
             okText: '匯入',
@@ -395,10 +395,12 @@ if (isTabShown('mylists')) ML.render();     // 寬螢幕：右側面板一開始
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'sel cdd-btn';
         btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
-        btn.setAttribute('aria-label', sel.getAttribute('aria-label') || (kind === 'voice' ? '語音頻道' : '伺服器'));
+        // 可讀名稱要包含畫面上的文字（例如「伺服器：測試伺服器」），render() 時跟著更新；不再寫死跟可見文字不符的 label
+        const kindName = kind === 'voice' ? '語音頻道' : '伺服器';
         const label = document.createElement('span'); label.className = 'cdd-label'; btn.appendChild(label);
         const list = document.createElement('div');
         list.className = 'cdd-list'; list.setAttribute('role', 'listbox'); list.hidden = true;
+        list.setAttribute('aria-label', kindName);
         list.id = sel.id + 'List'; btn.setAttribute('aria-controls', list.id);
         wrap.appendChild(btn); wrap.appendChild(list);
         let active = -1, items = [];
@@ -423,6 +425,8 @@ if (isTabShown('mylists')) ML.render();     // 寬螢幕：右側面板一開始
             const p = cur && cur.value ? parse(cur) : null;
             const ph = kind === 'voice' ? '選擇語音頻道' : '選擇伺服器';
             setText(label, p ? shortName(p.name) : ph);
+            const nm = p ? `${kindName}：${shortName(p.name)}` : ph;
+            if (btn.getAttribute('aria-label') !== nm) btn.setAttribute('aria-label', nm);
             if (p) label.title = p.name; else label.removeAttribute('title');
             btn.classList.toggle('placeholder', !p);
             btn.classList.toggle('bot-here', !!(p && (p.icon === '\u{1F7E2}' || p.icon === '🟢')));

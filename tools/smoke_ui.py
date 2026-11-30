@@ -179,13 +179,22 @@ async def settings_menu_checks(R, pg, w):
         second = await R.J("() => document.activeElement && document.activeElement.id")
         await pg.keyboard.press("End")
         last = await R.J("() => document.activeElement && document.activeElement.id")
-        if (first, second, last) != ("btnTheme", "btnStatus", "btnLogout"): R.bad(f"齒輪選單鍵盤移動不對 {first, second, last}")
+        if (first, second, last) != ("btnTheme", "btnLowPower", "btnLogout"): R.bad(f"齒輪選單鍵盤移動不對 {first, second, last}")
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(150)
         if not await R.hidden("#setMenu"): R.bad("鍵盤 Esc 沒關齒輪選單")
         if await R.J("() => document.activeElement && document.activeElement.id") != "btnSettings": R.bad("Esc 後焦點沒回到齒輪")
         if await R.J("() => npOpen") != np_before: R.bad("在齒輪選單按 Esc 卻收合 / 影響了播放畫面")
         # 鍵盤：狀態列按 → 打開子選單（選單留著、焦點進子選單）；← 回到那一列；Enter 也能開；Esc 回選單、再 Esc 關選單
+        # 「減少動畫與特效」（PR-UX-5）：鍵盤 Enter 切換、選單留著、焦點不跑；再按兩次回到原本設定
         await pg.keyboard.press("Enter"); await pg.wait_for_timeout(100)
+        await pg.keyboard.press("ArrowDown"); await pg.wait_for_timeout(50)
+        lp0 = await R.J("() => document.getElementById('lpState').textContent")
+        await pg.keyboard.press("Enter"); await pg.wait_for_timeout(150)
+        if await R.hidden("#setMenu"): R.bad("鍵盤切換「減少動畫」後齒輪選單被收起")
+        if await R.J("() => document.activeElement && document.activeElement.id") != "btnLowPower": R.bad("切換「減少動畫」後焦點跑掉")
+        if await R.J("() => document.getElementById('lpState').textContent") == lp0: R.bad(f"「減少動畫」狀態沒變：{lp0}")
+        await pg.keyboard.press("Enter"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(150)
+        if await R.J("() => document.getElementById('lpState').textContent") != lp0: R.bad("「減少動畫」按三次沒回到原本設定")
         await pg.keyboard.press("ArrowDown"); await pg.keyboard.press("ArrowRight"); await pg.wait_for_timeout(300)
         if await R.hidden("#statusPop") or await R.hidden("#setMenu"): R.bad("鍵盤 → 開狀態子選單失敗（或選單被收起）")
         if await R.J("() => document.activeElement && document.activeElement.id") != "statusPop": R.bad("鍵盤開狀態子選單後焦點沒進去")
@@ -317,7 +326,7 @@ async def mode_menu_checks(R, pg, w):
     if m[0] < 0 or m[1] < 0 or m[2] > geo["vw"] or m[3] > geo["vh"]: R.bad(f"⋮ 選單超出畫面 {geo}")
     if m[3] > b[1] + 1: R.bad(f"⋮ 選單沒有開在按鈕上方 {geo}")
     if len(geo["rows"]) != 5 or min(geo["rows"]) < 44: R.bad(f"⋮ 選單每列要 ≥ 44px：{geo['rows']}")
-    for want in ("循環", "隨機", "推薦", "平衡", "睡眠"):
+    for want in ("循環", "隨機", "自動推薦", "音量平衡", "睡眠"):
         if not any(t.startswith(want) and t.endswith("關") for t in geo["labels"]):
             R.bad(f"⋮ 選單少了「{want} 關」：{geo['labels']}")
     await R.audit("18_modes_menu")

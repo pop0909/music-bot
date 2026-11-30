@@ -1,8 +1,12 @@
 // ==================== 事件綁定 ====================
 const eqEl = document.getElementById('equalizer');
 
+let _eqPlaying = false;
 function updateEqualizer(isPlaying) {
     if (!eqEl) return;
+    if (isPlaying === undefined) isPlaying = _eqPlaying; else _eqPlaying = !!isPlaying;   // 不帶參數：只依離線 / 低效能重新判斷
+    // 離線時不讓等化器假裝在跳；低效能模式（減少動畫）不掛動畫
+    isPlaying = !!isPlaying && !state.sseOffline && !document.documentElement.classList.contains('low-power');
     if (eqEl.classList.contains('active') !== !!isPlaying) eqEl.classList.toggle('active', !!isPlaying);
 }
 
@@ -44,13 +48,12 @@ el.btnLoop.addEventListener('click', async () => {
     _loopHoldUntil = performance.now() + 1500;
     updateLoopButton();
     const msgs = { none: '➡️ 已關閉循環', one: '🔂 單曲循環', all: '🔁 全部循環' };
-    showToast(msgs[nextMode], nextMode === 'none' ? 'info' : 'success', { key: 'loop' });
     const data = await API.loop(nextMode);
     _loopHoldUntil = performance.now() + 400;   // 伺服器已確認；再等一下讓 SSE 帶上新值
     if (!data || data.status !== 'ok') {
         if (state.loopMode === nextMode) { state.loopMode = prevMode; updateLoopButton(); }
-        showToast((data && data.message) || '切換循環失敗', 'error', { key: 'loop' });
-    }
+        showToast((data && data.message) || '切換循環失敗', 'error', { key: data && data.network ? 'net' : 'loop' });
+    } else showToast(msgs[nextMode], nextMode === 'none' ? 'info' : 'success', { key: 'loop' });   // 伺服器確認後才提示
 });
 
 let _shuffleHoldUntil = 0;
@@ -60,14 +63,13 @@ el.btnShuffle.addEventListener('click', async () => {
     state.shuffleMode = newMode;   // 樂觀更新，失敗再退回
     _shuffleHoldUntil = performance.now() + 3000;
     setShuffleUI(newMode);
-    showToast(newMode ? '\u{1F3B2} 已啟用隨機循環' : '\u{1F3B2} 已關閉隨機循環', 'success', { key: 'shuffle' });
     const r = await API.shuffle(newMode);
     _shuffleHoldUntil = performance.now() + 400;   // 伺服器已確認；再等一下讓 SSE 帶上新值
     if (!r || r.status !== 'ok') {
         state.shuffleMode = !newMode;
         setShuffleUI(!newMode);
-        showToast((r && r.message) || '切換隨機失敗', 'error', { key: 'shuffle' });
-    }
+        showToast((r && r.message) || '切換隨機失敗', 'error', { key: r && r.network ? 'net' : 'shuffle' });
+    } else showToast(newMode ? '\u{1F3B2} 已啟用隨機循環' : '\u{1F3B2} 已關閉隨機循環', 'success', { key: 'shuffle' });   // 伺服器確認後才提示
 });
 
 // ==================== 自動推薦接歌 ====================
@@ -92,7 +94,7 @@ if (el.autoplayToggle) {
             showToast(res.autoplay ? '📻 已開啟自動推薦接歌' : '📻 已關閉自動推薦接歌', res.autoplay ? 'success' : 'warning');
         } else {
             updateAutoplayToggle(!want);
-            showToast('❌ 設定失敗', 'error');
+            showToast(res && res.network ? res.message : '❌ 設定失敗', 'error', res && res.network ? { key: 'net' } : null);
         }
     });
 }
@@ -118,7 +120,7 @@ if (el.normalizeToggle) {
             showToast(`🎚️ 已${res.normalize ? '開啟' : '關閉'}音量平衡${when ? `（${when}）` : ''}`, 'success', { key: 'normalize' });
         } else {
             updateNormalizeToggle(!want);
-            showToast('❌ 設定失敗', 'error');
+            showToast(res && res.network ? res.message : '❌ 設定失敗', 'error', res && res.network ? { key: 'net' } : null);
         }
     });
 }

@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
+<title>音樂機器人</title>
 <style>
 body { width: 320px; margin: 0; padding: 12px; font: 13px/1.5 system-ui, "Microsoft JhengHei", sans-serif; background: #1e1b2e; color: #eee; }
 h1 { font-size: 14px; margin: 0 0 8px; color: #a29bfe; }
@@ -8,7 +9,10 @@ h1 { font-size: 14px; margin: 0 0 8px; color: #a29bfe; }
 button { flex: 1; padding: 7px; border: 0; border-radius: 8px; background: #6c5ce7; color: #fff; cursor: pointer; font: inherit; }
 button.ghost { background: transparent; border: 1px solid #6c5ce7; color: #a29bfe; }
 button:disabled { opacity: .45; cursor: default; }
-button.icon { flex: 0 0 36px; font-size: 16px; padding: 6px 0; }
+button.icon { flex: 0 0 44px; height: 44px; font-size: 16px; padding: 0; }
+button:not(.icon) { min-height: 44px; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #a29bfe; outline-offset: 2px; }
+main { display: block; }
 #msg { margin-top: 8px; min-height: 1em; } .err { color: #ff7675; } .ok { color: #55efc4; }
 a { color: #a29bfe; }
 .now { display: flex; gap: 10px; align-items: center; }
@@ -21,9 +25,10 @@ a { color: #a29bfe; }
 .hint { font-size: 11px; }
 </style></head>
 <body>
+<main>
 <h1>🎵 音樂機器人</h1>
 <div class="now">
-  <img id="art" alt="">
+  <img id="art" alt="封面">
   <div class="now-text">
     <div id="np" class="np muted">讀取中…</div>
     <div id="meta" class="muted"></div>
@@ -32,18 +37,19 @@ a { color: #a29bfe; }
 <div class="bar" id="barWrap"><div id="barFill"></div></div>
 <div class="times"><span id="elapsed">0:00</span><span id="duration"></span></div>
 <div class="row">
-  <button id="toggle" class="icon" disabled title="播放／暫停">▶️</button>
-  <button id="skip" class="icon ghost" disabled title="跳過">⏭️</button>
-  <input id="vol" type="range" min="0" max="200" value="100" disabled title="音量">
+  <button id="toggle" class="icon" disabled title="播放／暫停" aria-label="播放／暫停">▶️</button>
+  <button id="skip" class="icon ghost" disabled title="下一首" aria-label="下一首">⏭️</button>
+  <input id="vol" type="range" min="0" max="200" value="100" disabled title="音量" aria-label="音量">
 </div>
-<div class="row"><button id="add" disabled>加入目前分頁</button><button id="next" class="ghost" disabled>下一首播</button></div>
+<div class="row"><button id="add" disabled>加入目前分頁</button><button id="next" class="ghost" disabled>排到下一首</button></div>
 <div class="row" id="listRow" style="display:none"><button id="addList" class="ghost">加入整個清單</button></div>
-<div id="msg"></div>
+<div id="msg" role="status" aria-live="polite"></div>
 <div class="row muted hint" style="justify-content:space-between;flex-wrap:wrap;gap:4px 8px">
   <a href="https://musbot.kdns.fr/" target="_blank">開啟網頁面板</a>
-  <span>Alt+P 加入 · Alt+N 跳過</span>
+  <span id="keys">Alt+P 加入 · Alt+N 下一首</span>
   <a href="#" id="opt">設定金鑰</a>
 </div>
+</main>
 <script src="api.js"></script>
 <script src="popup.js"></script>
 </body></html>

@@ -4,32 +4,33 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MusicBot</title>
-    <meta name="theme-color" content="#07060b">
+    <meta name="theme-color" content="#000000">
     <script nonce="{{ csp_nonce() }}">
     /* 主題：在 CSS 之前先決定，避免載入時閃一下 */
     (function () { var t = null; try { t = localStorage.getItem('theme'); } catch (e) {}
       if (t !== 'light' && t !== 'dark') t = (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       document.documentElement.dataset.theme = t;
-      if (t === 'light') document.querySelector('meta[name="theme-color"]').content = '#f7f6fb'; })();
+      if (t === 'light') document.querySelector('meta[name="theme-color"]').content = '#ffffff'; })();
     /* 頭像載入失敗（CSP 不允許 onerror= 屬性）：capture 階段在 document 接 error，body 解析前就掛好，不會漏掉 */
     document.addEventListener('error', function (e) { var t = e.target; if (!t || t.tagName !== 'IMG' || !t.dataset || !t.dataset.err) return;
       if (t.dataset.err === 'avatar-badge' && t.parentNode) t.parentNode.classList.remove('has-avatar'); t.remove(); }, true);
     </script>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Cpath d='M14.1 25.6c.4-7.2-.2-14.1 1.1-21.2 2.8 1 6.6 2.4 9.4 4.8-1.6 1.4-3.8 2.6-6.2 3.3' stroke='%23ff2e97' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M13.8 24.8c-3.6 2.2-7.2-.4-5.4-3.5 1.5-2.4 5.2-1.6 6.6.8' stroke='%2300e5ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="/static/css/icons.css?v=20261130t19a">
-    <link rel="stylesheet" href="/static/css/style.css?v=20261130t19a">
+    <link rel="preload" href="/static/fonts/fa-solid-900.woff2?v=ec206ca9e0" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/static/css/icons.css?v=20261130ux8">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261130ux8">
     <!-- 前端程式拆成多個一般 <script defer>（不用 module / 不用建置）：放在 head 與 CSS 平行下載，載入順序不變、共用同一個全域範圍 -->
-    <script src="/static/js/app/01-core.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/02-guilds.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/03-artwork.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/04-live.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/05-lists.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/06-controls.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/07-tabs-init.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/08-effects.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/09-npview.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/10-panels.js?v=20261130t19a" defer></script>
-    <script src="/static/js/app/11-mylist.js?v=20261130t19a" defer></script>
+    <script src="/static/js/app/01-core.js?v=20261130ux8" defer></script>
+    <script src="/static/js/app/02-guilds.js?v=20261130ux8" defer></script>
+    <script src="/static/js/app/03-artwork.js?v=20261130ux8" defer></script>
+    <script src="/static/js/app/04-live.js?v=20261130ux8" defer></script>
+    <script src="/static/js/app/05-lists.js?v=20261130ux8" defer></script>
+    <script src="/static/js/app/06-controls.js?v=20261130ux8" defer></script>
+    <script src="/static/js/app/07-tabs-init.js?v=20261130ux8" defer></script>
+    <script src="/static/js/app/08-effects.js?v=20261130ux8" defer></script>
+    <script src="/static/js/app/09-npview.js?v=20261130ux8" defer></script>
+    <script src="/static/js/app/10-panels.js?v=20261130ux8" defer></script>
+    <script src="/static/js/app/11-mylist.js?v=20261130ux8" defer></script>
 </head>
 <body>
     <div class="stroke-bg" aria-hidden="true"><svg viewBox="0 0 1400 900" fill="none" preserveAspectRatio="xMidYMid slice">
@@ -56,6 +57,8 @@
 
         <!-- ================== 頂欄 ================== -->
         <header class="app-header">
+            <h1 class="sr-only">MusicBot 音樂機器人面板</h1>
+            <p class="sr-only" id="srStatus" role="status" aria-live="polite"></p>
             <div class="logo">
                 <span class="logo-mark"><svg class="stroke-ico stroke-note" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path class="s-cyan" d="M14.1 25.6c.4-7.2-.2-14.1 1.1-21.2 2.8 1 6.6 2.4 9.4 4.8-1.6 1.4-3.8 2.6-6.2 3.3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path class="s-pink" d="M13.8 24.8c-3.6 2.2-7.2-.4-5.4-3.5 1.5-2.4 5.2-1.6 6.6.8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
                 <span class="logo-text">Music<span>Bot</span></span>
@@ -65,8 +68,8 @@
                 <i class="fas fa-magnifying-glass search-icon" aria-hidden="true"></i>
                 <input type="text" class="search-input" id="searchInput" placeholder="搜尋 YouTube，或貼上 YouTube／B 站／Spotify 網址…" maxlength="2048" />
                 <div class="search-src" role="tablist" aria-label="搜尋來源">
-                    <button type="button" class="search-src-btn is-on" id="searchSrcYoutube" data-src="youtube" role="tab" aria-selected="true">YouTube</button>
-                    <button type="button" class="search-src-btn" id="searchSrcBili" data-src="bilibili" role="tab" aria-selected="false">Bilibili</button>
+                    <button type="button" class="search-src-btn is-on" id="searchSrcYoutube" data-src="youtube" role="tab" aria-selected="true"><span class="src-long">YouTube</span><span class="src-short">YT</span></button>
+                    <button type="button" class="search-src-btn" id="searchSrcBili" data-src="bilibili" role="tab" aria-selected="false"><span class="src-long">Bilibili</span><span class="src-short">B站</span></button>
                 </div>
                 <button class="btn-search" id="btnSearch" title="搜尋" aria-label="搜尋"><i class="fas fa-arrow-right"></i></button>
             </div>
@@ -86,6 +89,7 @@
                     <div class="set-menu" id="setMenu" role="menu" aria-label="設定" hidden>
                         <div class="set-who" aria-hidden="true">{% if me.avatar %}<img class="set-avatar" src="{{ me.avatar }}" alt="" width="20" height="20" referrerpolicy="no-referrer" data-err="remove">{% elif me.via == 'discord' %}<i class="fab fa-discord"></i>{% else %}<i class="fas fa-key"></i>{% endif %}<span class="set-who-name">{{ me.name }}</span><svg class="stroke-ico set-stroke" viewBox="0 0 48 12" fill="none"><path class="s-pink" d="M2 8.2c5.4-4.6 9.6 2.8 15.2-1.4 4.4-3.3 7.9 2.6 13 .2 4.1-1.9 6.8-3.7 15.8-2.6" stroke-width="1.6" stroke-linecap="round"/><path class="s-cyan" d="M9 10.6c6.8-1.3 15.4-1.6 26-.8" stroke-width="1.3" stroke-linecap="round"/></svg></div>
                         <button class="set-item" id="btnTheme" type="button" role="menuitem" tabindex="-1"><i class="fas fa-circle-half-stroke" aria-hidden="true"></i><span class="set-label">切換主題</span></button>
+                        <button class="set-item set-lp" id="btnLowPower" type="button" role="menuitem" tabindex="-1" data-stay="1" aria-describedby="lpState"><i class="fas fa-forward" aria-hidden="true"></i><span class="set-label">減少動畫與特效</span><span class="set-state" id="lpState">自動</span></button>
                         <button class="set-item" id="btnStatus" type="button" role="menuitem" tabindex="-1" aria-haspopup="dialog" aria-expanded="false" aria-controls="statusPop"><i class="fas fa-gauge-high" aria-hidden="true"></i><span class="set-label">機器人狀態</span><i class="fas fa-chevron-right set-chev" aria-hidden="true"></i></button>
                         {% if me.owner %}<button class="set-item" id="btnCookies" type="button" role="menuitem" tabindex="-1" aria-haspopup="dialog" aria-expanded="false" aria-controls="cookiesPop"><i class="fas fa-cookie-bite" aria-hidden="true"></i><span class="set-label">YouTube cookies</span><span class="set-dot" id="cookiesDot" hidden></span><i class="fas fa-chevron-right set-chev" aria-hidden="true"></i></button>{% endif %}
                         {% if me.owner %}<a class="set-item" id="btnMembers" href="/members" target="_blank" rel="noopener" role="menuitem" tabindex="-1"><i class="fas fa-users" aria-hidden="true"></i><span class="set-label">成員管理</span><i class="fas fa-arrow-up-right-from-square set-ext" aria-hidden="true"></i></a>{% endif %}
@@ -96,6 +100,7 @@
                     <!-- 子選單（像 Chrome 選單的 ›）：桌面從齒輪選單旁邊展開，手機在選單內換頁；快捷鍵也能按 ? 開 -->
                     <div class="kbd-help status-pop set-fly" id="statusPop" role="dialog" aria-label="機器人狀態" tabindex="-1" hidden>
                         <div class="kbd-head"><button class="kbd-close set-back" id="statusClose" type="button" aria-label="返回設定選單"><i class="fas fa-chevron-left"></i></button><span>機器人狀態</span></div>
+                        <p class="st-stale" id="statusStale" role="status" hidden></p>
                         <dl class="kbd-list st-list">
                             <dt>Discord</dt><dd data-k="ready">…</dd>
                             <dt>主連線延遲</dt><dd data-k="latency">…</dd>
@@ -151,7 +156,8 @@
                             <dt><kbd>S</kbd></dt><dd>隨機播放 開 / 關</dd>
                             <dt><kbd>Esc</kbd></dt><dd>收合播放畫面 / 關閉說明</dd>
                             <dt><kbd>?</kbd></dt><dd>顯示 / 隱藏這個說明</dd>
-                            <dt><i class="fas fa-grip-vertical" aria-label="佇列把手"></i> + <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>移動佇列裡的歌（Tab 到把手）</dd>
+                            <dt><i class="fas fa-grip-vertical" aria-label="佇列把手"></i> + <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>移動佇列裡的歌（在列上按 ← 到把手）</dd>
+                            <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>清單每列只停一次 Tab；用左右鍵換這列的按鈕</dd>
                         </dl>
                         <p class="kbd-note">在輸入框打字時不會觸發。進度條可點擊或拖曳跳轉。</p>
                     </div>
@@ -162,6 +168,8 @@
                 </div>
             </div>
         </header>
+        <!-- 離線提示列（SSE 斷線時出現；固定定位不推版面）。藥丸寫「離線」之外再給一句說清楚 -->
+        <div class="offline-bar" id="offlineBar" role="status" hidden><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>連不到機器人：畫面停在最後收到的狀態，恢復後會自動更新</span></div>
 
         <!-- ================== 主體 ================== -->
         <div class="app-main-wrapper">
@@ -245,11 +253,11 @@
 
     <!-- ================== 展開的播放畫面（點底部播放列開啟） ================== -->
     
-    <div class="np-view" id="npView" aria-hidden="true" role="dialog" aria-label="正在播放">
+    <div class="np-view" id="npView" aria-hidden="true" inert role="dialog" aria-label="正在播放">
         <div class="np-view-inner">
             <section class="np-stage np-card" id="npStage">
                 <div class="np-stage-top">
-                    <div class="np-kicker"><span class="kicker-dot"></span>正在播放</div>
+                    <div class="np-kicker"><span class="kicker-dot"></span><span id="npKicker">尚未播放</span></div>
                     <button class="np-close" id="btnCollapse" title="收合 (Esc)" aria-label="收合"><i class="fas fa-chevron-down"></i></button>
                 </div>
                 <div class="np-cover-wrap">
@@ -259,7 +267,7 @@
                     <div class="equalizer" id="equalizer" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
                 </div>
                 <div class="np-meta">
-                    <h1 class="song-title" id="songTitle">尚未播放</h1>
+                    <h2 class="song-title" id="songTitle">尚未播放</h2>
                     <div class="song-url" id="songUrl"></div>
                     <div class="progress-bar np-progress" id="npProgressBar" title="點擊或拖曳以跳轉"><div class="progress-fill" id="npProgressFill"></div></div>
                     <div class="np-time" id="npTime">0:00 / 0:00</div>
@@ -365,20 +373,20 @@
     <!-- 播放模式選單（⋮ 打開；放在 body 底下用 fixed 定位，不受播放列 / 展開畫面的版面影響）。
          開關模式時選單不會關；點外面 / Esc / 再按一次 ⋮ 才關 -->
     <div class="mode-menu" id="modeMenu" role="dialog" aria-label="播放模式" hidden>
-        <button class="ctrl-btn mm-item" id="btnLoop" data-tip="循環：關（點一下切換 單曲 / 全部・L）" aria-label="循環：關" aria-pressed="false"><i class="fas fa-repeat" aria-hidden="true"></i><span class="loop-indicator ctrl-badge" id="loopIndicator"></span><span class="mm-text"><span class="ctrl-label">循環</span><span class="mm-desc">單曲重複這首；全部則播過的歌回到佇列末端</span></span><span class="mm-state" id="loopState" aria-hidden="true">關</span></button>
+        <button class="ctrl-btn mm-item" id="btnLoop" data-tip="循環：關（點一下切換 單曲 / 全部・L）" aria-label="循環：關" aria-pressed="false"><i class="fas fa-repeat" aria-hidden="true"></i><span class="loop-indicator ctrl-badge" id="loopIndicator"></span><span class="mm-text"><span class="ctrl-label">循環</span><span class="mm-desc">單曲：重複這首；全部：播過的放回佇列末</span></span><span class="mm-state" id="loopState" aria-hidden="true">關</span></button>
         <button class="ctrl-btn mm-item" id="btnShuffle" data-tip="隨機播放：關（S）" aria-label="隨機播放" aria-pressed="false"><i class="fas fa-shuffle" aria-hidden="true"></i><span class="mm-text"><span class="ctrl-label">隨機</span><span class="mm-desc">佇列播完後，從本地歌單隨機接著播</span></span><span class="mm-state" id="shuffleState" aria-hidden="true">關</span></button>
         <div class="mm-sep" aria-hidden="true"></div>
         <label class="toggle-row pb-toggle mm-item" for="autoplayToggle" data-tip="自動推薦接歌：關（佇列播完自動接相關歌曲）">
             <span class="toggle-icon" aria-hidden="true"><i class="fas fa-radio"></i></span>
             <span class="toggle-text"><span class="toggle-title">自動推薦</span><span class="toggle-sub" id="autoplayHint">佇列播完自動接歌</span></span>
-            <span class="mm-text"><span class="ctrl-label">推薦</span><span class="mm-desc">佇列播完後，自動接相關歌曲</span></span>
+            <span class="mm-text"><span class="ctrl-label">自動推薦</span><span class="mm-desc">佇列播完後，自動接相關歌曲</span></span>
             <span class="mm-state" id="autoplayState" aria-hidden="true">關</span>
             <input type="checkbox" id="autoplayToggle" class="switch" role="switch" aria-label="自動推薦接歌">
         </label>
         <label class="toggle-row pb-toggle mm-item" for="normalizeToggle" data-tip="音量平衡：關（讓每首歌音量差不多，切換立即生效）">
             <span class="toggle-icon" aria-hidden="true"><i class="fas fa-wave-square"></i></span>
             <span class="toggle-text"><span class="toggle-title">音量平衡</span><span class="toggle-sub">切換立即生效</span></span>
-            <span class="mm-text"><span class="ctrl-label">平衡</span><span class="mm-desc">讓每首歌音量差不多，切換後立即生效</span></span>
+            <span class="mm-text"><span class="ctrl-label">音量平衡</span><span class="mm-desc">讓每首歌音量差不多，切換後立即生效</span></span>
             <span class="mm-state" id="normalizeState" aria-hidden="true">關</span>
             <input type="checkbox" id="normalizeToggle" class="switch" role="switch" aria-label="音量平衡">
         </label>
@@ -390,24 +398,24 @@
 
     <!-- 編輯 Modal -->
     <div class="modal-overlay" id="editModal">
-        <div class="modal glass">
+        <div class="modal glass" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
             <div class="modal-header">
                 <h3 id="modalTitle">編輯歌曲</h3>
-                <button class="modal-close" id="modalClose" aria-label="關閉"><i class="fas fa-xmark"></i></button>
+                <button class="modal-close" id="modalClose" type="button" aria-label="關閉"><i class="fas fa-xmark" aria-hidden="true"></i></button>
             </div>
             <div class="modal-body">
                 <div class="form-group">
-                    <label>YouTube 網址</label>
+                    <label for="editUrl">歌曲網址</label>
                     <input type="text" class="form-input" id="editUrl" placeholder="https://www.youtube.com/watch?v=… 或 B 站網址">
                 </div>
                 <div class="form-group">
-                    <label>歌曲標題</label>
+                    <label for="editTitle">歌曲標題</label>
                     <input type="text" class="form-input" id="editTitle" placeholder="輸入歌曲名稱">
                 </div>
             </div>
             <div class="modal-footer">
-                <button class="btn-sm" id="modalCancel">取消</button>
-                <button class="btn-sm gold" id="modalConfirm">儲存</button>
+                <button class="btn-sm" id="modalCancel" type="button">取消</button>
+                <button class="btn-sm gold" id="modalConfirm" type="button">儲存</button>
             </div>
         </div>
     </div>

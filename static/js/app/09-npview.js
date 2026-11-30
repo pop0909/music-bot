@@ -46,6 +46,7 @@ function setNpOpen(open, { fromHistory = false } = {}) {
     _npAnimating = !instant;
     // 以下都是很小的寫入：一個屬性、兩個 class（np-open 只影響手機底部那條細進度條的點擊範圍）、按鈕自己的 class
     npView.setAttribute('aria-hidden', open ? 'false' : 'true');
+    npView.inert = !open;   // 收合時整塊不可聚焦、讀屏也略過（取代只靠 focusin 把焦點彈走；inert 只是屬性，不會重排）
     root.classList.toggle('np-open', open);
     if (el.btnExpand) {
         el.btnExpand.setAttribute('aria-expanded', open ? 'true' : 'false');

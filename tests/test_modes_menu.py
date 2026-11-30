@@ -80,7 +80,7 @@ class Markup(unittest.TestCase):
     def test_labels_and_state_text(self):
         menu = self.html[self.html.index('id="modeMenu"'):]
         menu = menu[:menu.index("</div>\n\n")]
-        for label in ("循環", "隨機", "推薦", "平衡", "睡眠"):
+        for label in ("循環", "隨機", "自動推薦", "音量平衡", "睡眠"):   # PR-UX-6：完整名稱
             self.assertIn(f'<span class="ctrl-label"', menu)
             self.assertIn(f">{label}</span>", menu)
         for sid in ("loopState", "shuffleState", "autoplayState", "normalizeState", "sleepState"):
@@ -90,8 +90,8 @@ class Markup(unittest.TestCase):
             self.assertIn(f'id="{i}"', menu)
 
     def test_version_bumped(self):
-        self.assertIn("style.css?v=20261130t19a", self.html)
-        self.assertIn("/static/js/app/01-core.js?v=20261130t19a", self.html)
+        self.assertIn("style.css?v=20261130ux8", self.html)
+        self.assertIn("/static/js/app/01-core.js?v=20261130ux8", self.html)
 
 
 class Script(unittest.TestCase):

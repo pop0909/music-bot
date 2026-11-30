@@ -133,7 +133,7 @@ sudo ./deploy/uninstall.sh                     # 移除服務；加 --purge-venv
 
 ## Chrome 擴充功能
 
-資料夾在 [`chrome-extension/`](chrome-extension/)，目前版本 1.3.0。
+資料夾在 [`chrome-extension/`](chrome-extension/)，目前版本 1.4.1。
 
 1. 打開 `chrome://extensions`
 2. 開啟「開發人員模式」→「載入未封裝項目」→ 選 `chrome-extension` 資料夾

@@ -156,12 +156,12 @@ function renderQueueList(q, view = QV.np) {
         div.className = 'list-item';
         div.dataset.index = i;
         div.innerHTML = `
-            <span class="drag-handle" tabindex="0" role="button" aria-roledescription="拖曳把手" aria-label="移動（拖曳，或按 ↑ ↓）"><i class="fas fa-grip-vertical" aria-hidden="true"></i></span>
+            <span class="drag-handle" tabindex="-1" role="button" aria-roledescription="拖曳把手" aria-label="移動（拖曳，或按 ↑ ↓）"><i class="fas fa-grip-vertical" aria-hidden="true"></i></span>
             <span class="item-index-num">${i + 1}</span>
             <span class="item-title">${escapeHtml(song.title)}${song.by ? `<span class="item-by">👤 ${escapeHtml(song.by)}</span>` : ''}</span>
             <div class="item-actions">
                 <button class="item-btn btn-play" data-action="play" title="現在播放這首" aria-label="現在播放這首"><i class="fas fa-play" aria-hidden="true"></i></button>
-                <button class="item-btn btn-remove" data-action="remove" title="從佇列移除" aria-label="從佇列移除"><i class="fas fa-times" aria-hidden="true"></i></button>
+                <button class="item-btn btn-remove" data-action="remove" tabindex="-1" title="從佇列移除" aria-label="從佇列移除"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>`;
         div.querySelector('.item-title').title = song.title || '';   // 完整歌名（屬性用 property 設定，不拼 HTML）
 
@@ -200,22 +200,66 @@ async function renderPlaylist() {
     renderPlaylistFromCache();
 }
 
+// ==================== 清單列的鍵盤操作（roving tabindex）====================
+// 每列只有第一顆按鈕在 Tab 順序裡（8 首歌不必按 20 幾次 Tab 才到播放列）；
+// 在列上用 ← → 切換這列的把手 / 按鈕，佇列把手照舊用 ↑ ↓ 搬移。
+function rowStops(row) {
+    return [...row.querySelectorAll('.drag-handle, .item-btn')]
+        .filter(x => !x.disabled && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+}
+document.addEventListener('keydown', (e) => {
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    const t = e.target;
+    if (!t || !t.closest || !t.matches('.list-item .item-btn, .list-item .drag-handle')) return;
+    e.preventDefault();   // 列上的左右鍵只換按鈕，不會被當成快轉 / 倒轉
+    const stops = rowStops(t.closest('.list-item'));
+    const n = stops[stops.indexOf(t) + (e.key === 'ArrowRight' ? 1 : -1)];
+    if (n) n.focus();
+});
+
 // ==================== 編輯 Modal ====================
 let editingIndex = -1, editingUrl = '', modalMode = 'edit';
+// 編輯視窗：跟 askModal 一樣是 dialog；開著時 Tab 只在視窗裡循環，關掉後焦點回到按「編輯 / 新增」的那顆鈕
+let _editReturn = null;
+function showEditModal() {
+    const a = document.activeElement;
+    _editReturn = a && a !== document.body && !$('editModal').contains(a) ? a : null;
+    $('editModal').classList.add('active');
+    $('editUrl').focus();
+}
+function closeEditModal() {
+    const m = $('editModal');
+    if (!m.classList.contains('active')) return;
+    m.classList.remove('active');
+    const back = _editReturn; _editReturn = null;
+    if (back && back.isConnected && back.getClientRects().length) back.focus({ preventScroll: true });
+}
+function trapFocus(container, e) {
+    if (e.key !== 'Tab') return;
+    const f = [...container.querySelectorAll('button:not([disabled]),input:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+        .filter(x => x.getClientRects().length);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1], cur = document.activeElement;
+    if (e.shiftKey && (cur === first || !container.contains(cur))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (cur === last || !container.contains(cur))) { e.preventDefault(); first.focus(); }
+}
 
 function openEditModal(index, url, title) {
     modalMode = 'edit'; editingIndex = index; editingUrl = url || '';
     $('modalTitle').textContent = '編輯歌曲';
     $('editUrl').value = url || '';
     $('editTitle').value = title || '';
-    $('editModal').classList.add('active');
-    $('editUrl').focus();
+    showEditModal();
 }
 
-$('modalClose').addEventListener('click', () => $('editModal').classList.remove('active'));
-$('modalCancel').addEventListener('click', () => $('editModal').classList.remove('active'));
-$('editModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) $('editModal').classList.remove('active'); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('editModal').classList.contains('active')) $('editModal').classList.remove('active'); });
+$('modalClose').addEventListener('click', closeEditModal);
+$('modalCancel').addEventListener('click', closeEditModal);
+$('editModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeEditModal(); });
+document.addEventListener('keydown', (e) => {
+    if (!$('editModal').classList.contains('active')) return;
+    if (e.key === 'Escape') closeEditModal();
+    else trapFocus($('editModal'), e);
+});
 
 $('modalConfirm').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
@@ -238,14 +282,14 @@ async function saveModal(url, title) {
         if (!r || r.status === 'error') { showToast((r && r.message) || '新增失敗', 'error'); return; }
         showToast(`✅ 已新增：${title}`, 'success');
     }
-    $('editModal').classList.remove('active');
+    closeEditModal();
     renderPlaylistFromCache();
 }
 
 $('btnPlaylistAdd').addEventListener('click', () => {
     modalMode = 'add'; $('modalTitle').textContent = '新增到本地歌單';
     $('editUrl').value = ''; $('editTitle').value = '';
-    $('editModal').classList.add('active'); $('editUrl').focus();
+    showEditModal();
 });
 
 $('editUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('editTitle').focus(); });
@@ -277,8 +321,8 @@ function renderPlaylistList(pl) {
             <span class="item-title editable-hint">${escapeHtml(song.title)}</span>
             <div class="item-actions">
                 <button class="item-btn btn-play" data-action="play" title="加入佇列" aria-label="加入佇列"><i class="fas fa-play" aria-hidden="true"></i></button>
-                <button class="item-btn btn-edit" data-action="edit" title="編輯" aria-label="編輯"><i class="fas fa-pen" aria-hidden="true"></i></button>
-                <button class="item-btn btn-remove" data-action="delete" title="從歌單刪除" aria-label="從歌單刪除"><i class="fas fa-trash-alt" aria-hidden="true"></i></button>
+                <button class="item-btn btn-edit" data-action="edit" tabindex="-1" title="編輯" aria-label="編輯"><i class="fas fa-pen" aria-hidden="true"></i></button>
+                <button class="item-btn btn-remove" data-action="delete" tabindex="-1" title="從歌單刪除" aria-label="從歌單刪除"><i class="fas fa-trash-alt" aria-hidden="true"></i></button>
             </div>`;
         div.querySelector('.item-title').title = song.title || '';
         div.querySelector('[data-action="play"]').addEventListener('click', async (ev) => {
@@ -305,6 +349,9 @@ const SEARCH_PLACEHOLDER = {
     youtube: '搜尋 YouTube，或貼上 YouTube／B 站／Spotify 網址…',
     bilibili: '搜尋 B 站，或貼上 B 站／YouTube／Spotify 網址…',
 };
+// 極窄螢幕（≤ 400px，跟 CSS 同一個斷點）：輸入框只有一百多 px，用短提示，不會被切成「搜尋 YouTl」
+const SEARCH_PLACEHOLDER_SHORT = { youtube: '搜尋或貼上網址', bilibili: '搜尋 B 站或貼網址' };
+const narrowSearchMQ = window.matchMedia('(max-width: 400px)');
 let searchSource = 'youtube';
 try { const s = localStorage.getItem('mb_search_src'); if (s === 'bilibili' || s === 'youtube') searchSource = s; } catch (e) {}
 function syncSearchSource() {
@@ -313,8 +360,10 @@ function syncSearchSource() {
         b.classList.toggle('is-on', on);
         b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    if (el.searchInput) el.searchInput.placeholder = SEARCH_PLACEHOLDER[searchSource] || SEARCH_PLACEHOLDER.youtube;
+    const ph = narrowSearchMQ.matches ? SEARCH_PLACEHOLDER_SHORT : SEARCH_PLACEHOLDER;
+    if (el.searchInput) el.searchInput.placeholder = ph[searchSource] || ph.youtube;
 }
+narrowSearchMQ.addEventListener ? narrowSearchMQ.addEventListener('change', syncSearchSource) : narrowSearchMQ.addListener(syncSearchSource);
 document.querySelectorAll('.search-src-btn').forEach((b) => {
     b.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();
@@ -326,7 +375,13 @@ document.querySelectorAll('.search-src-btn').forEach((b) => {
 });
 syncSearchSource();
 el.btnSearch.addEventListener('click', doSearch);
-el.searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+el.searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') doSearch();
+    else if (e.key === 'ArrowDown' && !e.isComposing) {   // ↓ 進到第一筆搜尋結果
+        const first = el.searchResults.querySelector('.search-result-item');
+        if (first) { e.preventDefault(); first.focus(); }
+    }
+});
 // 點到搜尋框外框的空白（圖示旁、上下邊）也能開始打字
 if (el.searchInput.closest('.search-row')) el.searchInput.closest('.search-row').addEventListener('click', (e) => {
     if (!e.target.closest('button, input, a')) el.searchInput.focus();
@@ -468,12 +523,25 @@ async function doSearch() {
 
     if (!data || !data.results || data.results.length === 0) {
         el.searchResults.innerHTML = '<div style="padding:12px;text-align:center;color:var(--sub)">找不到結果</div>';
+        announce('找不到結果');
         return;
     }
 
     data.results.forEach(r => {
         const div = document.createElement('div');
         div.className = 'search-result-item';
+        div.tabIndex = 0;
+        div.setAttribute('role', 'button');
+        div.setAttribute('aria-label', `加入佇列：${r.title || ''}`);
+        div.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); div.click(); }
+            else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+                ev.preventDefault();
+                const sib = ev.key === 'ArrowDown' ? div.nextElementSibling : div.previousElementSibling;
+                if (sib && sib.classList.contains('search-result-item')) sib.focus();
+                else if (ev.key === 'ArrowUp') el.searchInput.focus();
+            }
+        });
         const channel = r.channel || r.author || r.uploader || '';
         div.innerHTML = `
             <img alt="" loading="lazy" decoding="async" width="64" height="36">
@@ -482,7 +550,7 @@ async function doSearch() {
                 ${channel ? `<span class="result-channel">${escapeHtml(channel)}</span>` : ''}
             </span>
             <span class="result-duration">${r.duration ? formatTime(r.duration) : ''}</span>
-            <span class="result-add"><i class="fas fa-plus-circle"></i></span>`;
+            <span class="result-add" aria-hidden="true"><i class="fas fa-plus-circle"></i></span>`;
         const titleEl = div.querySelector('.result-title');
         titleEl.title = r.title || '';
         const chEl = div.querySelector('.result-channel');
@@ -504,5 +572,6 @@ async function doSearch() {
         });
         el.searchResults.appendChild(div);
     });
+    announce(`找到 ${data.results.length} 筆結果，按 ↓ 選擇，Enter 加入佇列`);
 }
 

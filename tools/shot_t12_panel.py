@@ -158,7 +158,7 @@ async def main():
                 try { localStorage.setItem('theme', 'light'); } catch (e) {}
                 document.documentElement.dataset.theme = 'light';
                 const m = document.querySelector('meta[name=\"theme-color\"]');
-                if (m) m.content = '#f7f6fb';
+                if (m) m.content = '#ffffff';
             }""")
             await pg.wait_for_timeout(200)
             await shot(pg, "04_home_light")
