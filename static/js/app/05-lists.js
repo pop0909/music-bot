@@ -305,6 +305,9 @@ const SEARCH_PLACEHOLDER = {
     youtube: '搜尋 YouTube，或貼上 YouTube／B 站／Spotify 網址…',
     bilibili: '搜尋 B 站，或貼上 B 站／YouTube／Spotify 網址…',
 };
+// 極窄螢幕（≤ 400px，跟 CSS 同一個斷點）：輸入框只有一百多 px，用短提示，不會被切成「搜尋 YouTl」
+const SEARCH_PLACEHOLDER_SHORT = { youtube: '搜尋或貼上網址', bilibili: '搜尋 B 站或貼網址' };
+const narrowSearchMQ = window.matchMedia('(max-width: 400px)');
 let searchSource = 'youtube';
 try { const s = localStorage.getItem('mb_search_src'); if (s === 'bilibili' || s === 'youtube') searchSource = s; } catch (e) {}
 function syncSearchSource() {
@@ -313,8 +316,10 @@ function syncSearchSource() {
         b.classList.toggle('is-on', on);
         b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    if (el.searchInput) el.searchInput.placeholder = SEARCH_PLACEHOLDER[searchSource] || SEARCH_PLACEHOLDER.youtube;
+    const ph = narrowSearchMQ.matches ? SEARCH_PLACEHOLDER_SHORT : SEARCH_PLACEHOLDER;
+    if (el.searchInput) el.searchInput.placeholder = ph[searchSource] || ph.youtube;
 }
+narrowSearchMQ.addEventListener ? narrowSearchMQ.addEventListener('change', syncSearchSource) : narrowSearchMQ.addListener(syncSearchSource);
 document.querySelectorAll('.search-src-btn').forEach((b) => {
     b.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();

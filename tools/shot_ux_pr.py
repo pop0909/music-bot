@@ -184,6 +184,52 @@ async def scene_pr1(br, base, theme, w, h):
     await ctx.close()
 
 
+MENU_PROBE = """() => { const m = document.getElementById('modeMenu'); const items = [...m.children].filter(e => !e.classList.contains('mm-sep'));
+  const out = { overlaps: [], squashed: [], menuH: m.clientHeight, scrollH: m.scrollHeight };
+  for (let i = 0; i < items.length; i++) { const r = items[i].getBoundingClientRect();
+    if (items[i].scrollHeight > items[i].clientHeight + 1) out.squashed.push(i);
+    if (i + 1 < items.length && r.bottom > items[i + 1].getBoundingClientRect().top + 0.5) out.overlaps.push(i); }
+  m.scrollTop = m.scrollHeight; const mr = m.getBoundingClientRect();
+  const last = items[items.length - 1].querySelector('.mm-desc').getBoundingClientRect();
+  out.lastDescVisible = last.bottom <= mr.bottom + 0.5 && last.top >= mr.top; m.scrollTop = 0;
+  out.inViewport = mr.top >= 0 && mr.bottom <= innerHeight && mr.left >= 0 && mr.right <= innerWidth;
+  return out; }"""
+
+SEARCH_PROBE = """() => { const i = document.getElementById('searchInput'); const r = document.querySelector('.search-row').getBoundingClientRect();
+  return { inputW: i.clientWidth, placeholder: i.placeholder, rowRight: r.right, vw: innerWidth,
+    srcNames: [...document.querySelectorAll('.search-src-btn')].map(b => b.getAttribute('aria-label') || b.textContent.trim()) }; }"""
+
+
+async def scene_pr2(br, base, theme, w, h):
+    tag = f"{theme}_{w}"
+    ctx, pg, cut, errs = await open_page(br, base, theme, w, h)
+    await ensure_playing(pg)
+    REPORT["checks"][f"{tag}_search"] = await pg.evaluate(SEARCH_PROBE)
+    await shot(pg, f"{tag}_01_home_search")
+    # 模式選單：手機在展開畫面裡，桌面在播放列
+    if w < 1180 and not await pg.evaluate("() => npOpen"):
+        await pg.evaluate("() => openNpView()"); await pg.wait_for_timeout(700)
+    await pg.click("#btnModes"); await pg.wait_for_timeout(400)
+    REPORT["checks"][f"{tag}_modes_menu"] = await pg.evaluate(MENU_PROBE)
+    await shot(pg, f"{tag}_02_modes_menu")
+    await pg.evaluate("() => { const m = document.getElementById('modeMenu'); m.scrollTop = m.scrollHeight; }")
+    await pg.wait_for_timeout(150)
+    await shot(pg, f"{tag}_03_modes_menu_scrolled")
+    await pg.keyboard.press("Escape")
+    if errs:
+        problem(f"{tag} 頁面錯誤：{errs[:3]}")
+    await ctx.close()
+    # 系統字級 150%（只拍 320）
+    if w == 320:
+        ctx, pg, cut, errs = await open_page(br, base, theme, w, h)
+        await pick_guild(pg)
+        await pg.add_style_tag(content="html { font-size: 150% !important; }")
+        await pg.wait_for_timeout(300)
+        REPORT["checks"][f"{tag}_root150_search"] = await pg.evaluate(SEARCH_PROBE)
+        await shot(pg, f"{tag}_04_root150")
+        await ctx.close()
+
+
 async def sse_release_check(br, base):
     """背景 60 秒 → SSE 關閉；回前景 → 重連（用 Playwright clock 快轉，不必真的等 60 秒）"""
     ctx = await br.new_context(viewport={"width": 1440, "height": 900})
@@ -234,8 +280,9 @@ async def main():
         async with async_playwright() as p:
             br = await p.chromium.launch(headless=True)
             sizes = [(1440, 900), (390, 844)] + ([(320, 640)] if PR in ("pr2", "pr6") else [])
-            if os.getenv("UXSHOT_QUICK"):
-                sizes = sizes[:1]
+            if os.getenv("UXSHOT_QUICK"):   # 除錯用：UXSHOT_QUICK=320 只拍深色 320
+                q = os.getenv("UXSHOT_QUICK")
+                sizes = [x for x in sizes if str(x[0]) == q] or sizes[:1]
             for theme in (("dark",) if os.getenv("UXSHOT_QUICK") else ("dark", "light")):
                 for w, h in sizes:
                     await globals()["scene_" + PR](br, base, theme, w, h)

@@ -142,7 +142,7 @@ class ModeDescriptions(unittest.TestCase):
         html = read("templates", "index.html")
         menu = html[html.index('id="modeMenu"'):html.index('id="audioPlayer"')]
         expect = {
-            "循環": "單曲重複這首；全部則播過的歌回到佇列末端",
+            "循環": "單曲：重複這首；全部：播過的放回佇列末",
             "隨機": "佇列播完後，從本地歌單隨機接著播",
             "推薦": "佇列播完後，自動接相關歌曲",
             "平衡": "讓每首歌音量差不多，切換後立即生效",
@@ -186,7 +186,7 @@ class TouchQueueButtons(unittest.TestCase):
 class CacheToken(unittest.TestCase):
     def test_new_unique_version(self):
         html = read("templates", "index.html")
-        self.assertIn("?v=20261130ux1", html)
+        self.assertIn("?v=20261130ux2", html)
         self.assertNotIn("20261122hard1", html)
 
 

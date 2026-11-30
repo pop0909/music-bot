@@ -187,8 +187,16 @@ html[data-theme="light"] .stroke-bg .s-cyan { opacity: .13; }
 .search-src-btn:hover { color: var(--text); }
 .search-src-btn.is-on { background: var(--accent); color: var(--on-accent); }
 .search-src-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+/* 來源鍵：寬螢幕寫全名；≤ 400px 改短名（YT / B站）+ 藏放大鏡圖示，輸入框在 320 寬也有約 130px（原本 68px）。
+   不靠再縮字級硬塞；可讀名稱用 aria-label 保留全名 */
+.search-src-btn .src-short { display: none; }
 @media (max-width: 400px) {
-    .search-src-btn { padding: 0 8px; font-size: 10px; }
+    .search-row { padding-left: 12px; gap: 4px; }
+    .search-icon { display: none; }
+    .search-src { margin-left: 0; }
+    .search-src-btn { padding: 0 9px; font-size: 12px; min-width: 36px; }
+    .search-src-btn .src-long { display: none; }
+    .search-src-btn .src-short { display: inline; }
 }
 
 .header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
@@ -2380,6 +2388,11 @@ textarea:focus-visible,
 .mode-menu .mm-text .ctrl-label { display: block; flex: none; font-weight: 600; color: var(--text); white-space: nowrap; }
 .mode-menu .mm-desc { display: block; font-size: 11.5px; font-weight: 400; line-height: 1.35; color: var(--faint); }
 .mode-menu .mm-state { margin-top: 2px; }
+/* 選單有上限高度、在裡面捲動時，選項不能被 flex 壓扁（原本壓扁 → 說明疊到下一項、最後一項被切）；
+   下緣留白 + scroll-padding，捲到底「睡眠」的說明完整露出 */
+.mode-menu > * { flex: none; }
+.mode-menu { padding-bottom: 10px; scroll-padding-block: 6px 10px; }
+.mode-menu .mm-desc { min-height: 1.35em; overflow-wrap: anywhere; }
 
 /* 觸控裝置，或列被鍵盤聚焦時：佇列 / 歌單操作鍵常駐；觸控點擊區至少 36px */
 .list-item:focus-within .item-actions,

@@ -16,20 +16,20 @@
       if (t.dataset.err === 'avatar-badge' && t.parentNode) t.parentNode.classList.remove('has-avatar'); t.remove(); }, true);
     </script>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Cpath d='M14.1 25.6c.4-7.2-.2-14.1 1.1-21.2 2.8 1 6.6 2.4 9.4 4.8-1.6 1.4-3.8 2.6-6.2 3.3' stroke='%23ff2e97' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M13.8 24.8c-3.6 2.2-7.2-.4-5.4-3.5 1.5-2.4 5.2-1.6 6.6.8' stroke='%2300e5ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="/static/css/icons.css?v=20261130ux1">
-    <link rel="stylesheet" href="/static/css/style.css?v=20261130ux1">
+    <link rel="stylesheet" href="/static/css/icons.css?v=20261130ux2">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261130ux2">
     <!-- 前端程式拆成多個一般 <script defer>（不用 module / 不用建置）：放在 head 與 CSS 平行下載，載入順序不變、共用同一個全域範圍 -->
-    <script src="/static/js/app/01-core.js?v=20261130ux1" defer></script>
-    <script src="/static/js/app/02-guilds.js?v=20261130ux1" defer></script>
-    <script src="/static/js/app/03-artwork.js?v=20261130ux1" defer></script>
-    <script src="/static/js/app/04-live.js?v=20261130ux1" defer></script>
-    <script src="/static/js/app/05-lists.js?v=20261130ux1" defer></script>
-    <script src="/static/js/app/06-controls.js?v=20261130ux1" defer></script>
-    <script src="/static/js/app/07-tabs-init.js?v=20261130ux1" defer></script>
-    <script src="/static/js/app/08-effects.js?v=20261130ux1" defer></script>
-    <script src="/static/js/app/09-npview.js?v=20261130ux1" defer></script>
-    <script src="/static/js/app/10-panels.js?v=20261130ux1" defer></script>
-    <script src="/static/js/app/11-mylist.js?v=20261130ux1" defer></script>
+    <script src="/static/js/app/01-core.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/02-guilds.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/03-artwork.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/04-live.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/05-lists.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/06-controls.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/07-tabs-init.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/08-effects.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/09-npview.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/10-panels.js?v=20261130ux2" defer></script>
+    <script src="/static/js/app/11-mylist.js?v=20261130ux2" defer></script>
 </head>
 <body>
     <div class="stroke-bg" aria-hidden="true"><svg viewBox="0 0 1400 900" fill="none" preserveAspectRatio="xMidYMid slice">
@@ -65,8 +65,8 @@
                 <i class="fas fa-magnifying-glass search-icon" aria-hidden="true"></i>
                 <input type="text" class="search-input" id="searchInput" placeholder="搜尋 YouTube，或貼上 YouTube／B 站／Spotify 網址…" maxlength="2048" />
                 <div class="search-src" role="tablist" aria-label="搜尋來源">
-                    <button type="button" class="search-src-btn is-on" id="searchSrcYoutube" data-src="youtube" role="tab" aria-selected="true">YouTube</button>
-                    <button type="button" class="search-src-btn" id="searchSrcBili" data-src="bilibili" role="tab" aria-selected="false">Bilibili</button>
+                    <button type="button" class="search-src-btn is-on" id="searchSrcYoutube" data-src="youtube" role="tab" aria-selected="true" aria-label="YouTube"><span class="src-long">YouTube</span><span class="src-short" aria-hidden="true">YT</span></button>
+                    <button type="button" class="search-src-btn" id="searchSrcBili" data-src="bilibili" role="tab" aria-selected="false" aria-label="Bilibili"><span class="src-long">Bilibili</span><span class="src-short" aria-hidden="true">B站</span></button>
                 </div>
                 <button class="btn-search" id="btnSearch" title="搜尋" aria-label="搜尋"><i class="fas fa-arrow-right"></i></button>
             </div>
@@ -368,7 +368,7 @@
     <!-- 播放模式選單（⋮ 打開；放在 body 底下用 fixed 定位，不受播放列 / 展開畫面的版面影響）。
          開關模式時選單不會關；點外面 / Esc / 再按一次 ⋮ 才關 -->
     <div class="mode-menu" id="modeMenu" role="dialog" aria-label="播放模式" hidden>
-        <button class="ctrl-btn mm-item" id="btnLoop" data-tip="循環：關（點一下切換 單曲 / 全部・L）" aria-label="循環：關" aria-pressed="false"><i class="fas fa-repeat" aria-hidden="true"></i><span class="loop-indicator ctrl-badge" id="loopIndicator"></span><span class="mm-text"><span class="ctrl-label">循環</span><span class="mm-desc">單曲重複這首；全部則播過的歌回到佇列末端</span></span><span class="mm-state" id="loopState" aria-hidden="true">關</span></button>
+        <button class="ctrl-btn mm-item" id="btnLoop" data-tip="循環：關（點一下切換 單曲 / 全部・L）" aria-label="循環：關" aria-pressed="false"><i class="fas fa-repeat" aria-hidden="true"></i><span class="loop-indicator ctrl-badge" id="loopIndicator"></span><span class="mm-text"><span class="ctrl-label">循環</span><span class="mm-desc">單曲：重複這首；全部：播過的放回佇列末</span></span><span class="mm-state" id="loopState" aria-hidden="true">關</span></button>
         <button class="ctrl-btn mm-item" id="btnShuffle" data-tip="隨機播放：關（S）" aria-label="隨機播放" aria-pressed="false"><i class="fas fa-shuffle" aria-hidden="true"></i><span class="mm-text"><span class="ctrl-label">隨機</span><span class="mm-desc">佇列播完後，從本地歌單隨機接著播</span></span><span class="mm-state" id="shuffleState" aria-hidden="true">關</span></button>
         <div class="mm-sep" aria-hidden="true"></div>
         <label class="toggle-row pb-toggle mm-item" for="autoplayToggle" data-tip="自動推薦接歌：關（佇列播完自動接相關歌曲）">
