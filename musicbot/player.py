@@ -614,8 +614,13 @@ async def _history_watch(guild_id, version, info, poll=2.0):
     return False
 
 
+PANEL_EDIT_MAX_FAILS = 5
+
+
 async def progress_updater(guild_id, channel, version):
     last = None          # 上次送出的文字：沒變（暫停中 / 直播）就不再 PATCH
+    fails = 0            # 連續編輯失敗次數（HTTP 錯誤 / 限速）：退避 5→10→20 秒，連續 PANEL_EDIT_MAX_FAILS 次就不再改面板
+    skip = 0             # 退避中還要略過幾輪
     try:
         while True:
             await asyncio.sleep(5)
@@ -629,7 +634,10 @@ async def progress_updater(guild_id, channel, version):
             else: break
             content = _ux.panel_text(guild_id, title=now_playing.get(guild_id, "未知"), elapsed=elapsed)
             msg = control_panels.get(guild_id)
-            if msg is not None:
+            if skip > 0:
+                skip -= 1
+                continue
+            if msg is not None and fails < PANEL_EDIT_MAX_FAILS:
                 if _panel_age(msg) >= PANEL_MAX_AGE:
                     if await _repost_panel(guild_id, channel, content):
                         last = content
@@ -637,11 +645,22 @@ async def progress_updater(guild_id, channel, version):
                 if content == last and msg is control_panels.get(guild_id):
                     continue
                 # 只改文字；不傳 view 時 Discord 會保留原本的按鈕，不必每 5 秒重建 View
+                # 失敗不再整個 break：這個迴圈也負責 prefetch.ensure（佇列變動後重新瞄準下一首）
                 try:
                     await msg.edit(content=content)
                     last = content
-                except Exception:
-                    break
+                    fails = 0
+                except discord.NotFound:
+                    if control_panels.get(guild_id) is msg:
+                        control_panels.pop(guild_id, None)      # 面板被刪了：不再改它（下次換歌會發新的）
+                    log.info(f"[面板] {guild_id} 控制面板已被刪除，停止更新進度")
+                except discord.HTTPException as e:
+                    fails += 1
+                    skip = min(2 ** (fails - 1), 4) - 1      # 5、10、20、20 秒後再試
+                    if fails >= PANEL_EDIT_MAX_FAILS:
+                        log.warning(f"[面板] {guild_id} 連續 {fails} 次更新失敗，這首歌不再更新進度：{e!r}")
+                except Exception as e:
+                    log.info(f"[面板] {guild_id} 更新進度失敗（下一輪再試）：{e!r}")
     finally:
         if progress_tasks.get(guild_id) is asyncio.current_task():
             del progress_tasks[guild_id]
