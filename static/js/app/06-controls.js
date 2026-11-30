@@ -1,9 +1,12 @@
 // ==================== 事件綁定 ====================
 const eqEl = document.getElementById('equalizer');
 
+let _eqPlaying = false;
 function updateEqualizer(isPlaying) {
     if (!eqEl) return;
-    isPlaying = !!isPlaying && !state.sseOffline;   // 離線時不讓等化器假裝在跳
+    if (isPlaying === undefined) isPlaying = _eqPlaying; else _eqPlaying = !!isPlaying;   // 不帶參數：只依離線 / 低效能重新判斷
+    // 離線時不讓等化器假裝在跳；低效能模式（減少動畫）不掛動畫
+    isPlaying = !!isPlaying && !state.sseOffline && !document.documentElement.classList.contains('low-power');
     if (eqEl.classList.contains('active') !== !!isPlaying) eqEl.classList.toggle('active', !!isPlaying);
 }
 

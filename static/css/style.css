@@ -116,6 +116,7 @@ html[data-theme="light"] .stroke-bg .s-cyan { opacity: .13; }
 /* ================== 頂欄 ================== */
 .app-header {
     position: sticky; top: 0; z-index: 40;
+    min-height: 68px;   /* 頭像 / 伺服器選單載入前後高度不變（CLS） */
     display: flex;
     align-items: center;
     gap: 20px;
@@ -2101,6 +2102,8 @@ html[data-theme="light"] .act-remove .act-ico, html[data-theme="light"] .act-rem
 .set-item > i:first-child { width: 18px; text-align: center; font-size: 14px; color: var(--faint); flex: none; }
 .set-item .set-label { flex: 1; }
 .set-item .set-ext { font-size: 10px; color: var(--faint); }
+.set-item .set-state { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }   /* 減少動畫：自動 / 開 / 關 */
+html.low-power .set-lp .set-state { color: var(--accent); }
 .set-item kbd {
     display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 5px;
     border: 1px solid var(--pop-border); border-bottom-width: 2px;
@@ -2193,7 +2196,8 @@ html[data-theme="light"] .np-view .np-card { background-image: radial-gradient(1
 }
 html[data-theme="light"] .skel { background-image: linear-gradient(90deg, rgba(30,24,60,.06) 25%, rgba(30,24,60,.12) 50%, rgba(30,24,60,.06) 75%); }
 @keyframes skel { from { background-position: 100% 0; } to { background-position: 0 0; } }
-.skel-row { display: flex; align-items: center; gap: 12px; padding: 13px 12px; }
+.skel-row { display: flex; align-items: center; gap: 12px; padding: 0 12px; box-sizing: border-box; min-height: 52px; }   /* 跟真正的清單列一樣高：資料到了不跳版（CLS） */
+@media (max-width: 640px), (hover: none) { .skel-row { min-height: 56px; } }
 .skel-num { width: 26px; height: 26px; border-radius: 8px; flex: none; }
 .skel-line { height: 12px; min-width: 40px; }
 .skel-sm { height: 9px; margin-top: 7px; }
@@ -2263,6 +2267,14 @@ html[data-theme="light"] .list-item.q-lift { box-shadow: 0 14px 30px -14px rgba(
     .drag-handle::before { content: ''; position: absolute; inset: 0 -9px 0 0; }   /* 36 → 45 寬（左邊貼著清單列邊緣，往右延伸；右邊是不能按的序號） */
     .search-input { align-self: stretch; }                 /* 點搜尋框上下的空白也能打字 */
     .np-extra .ctrl-btn { min-width: 44px; min-height: 44px; }
+    /* PR-UX-5：搜尋送出鈕、來源切換、頂欄按鈕（齒輪）外觀也放大一點，點擊範圍都 ≥ 44 */
+    .btn-search { width: 36px; height: 36px; }
+    .btn-search::before { inset: -4px; }                   /* 36 → 44 */
+    .search-src-btn { position: relative; min-width: 44px; }
+    .search-src-btn::before { content: ''; position: absolute; inset: -4px 0; }   /* 高 36 → 44（左右相鄰，不往旁邊延伸） */
+    .hdr-btn { width: 40px; height: 40px; }
+    .hdr-btn::before { inset: -3px; }                      /* 40 → 46 */
+    .set-item { min-height: 44px; }
     /* 音量：軌道外觀一樣細，但上下各多 19px 可以按；圓鈕放大到 22px 好拖 */
     .volume-slider { height: 43px; padding: 19px 0; margin: -19px 0; background-clip: content-box; box-sizing: border-box; border-radius: 2.5px / 21.5px; }   /* 負邊距：排版高度不變；圓角換算到 5px 軌道，兩端才是圓的 */
     .volume-slider::-webkit-slider-thumb { width: 22px; height: 22px; }

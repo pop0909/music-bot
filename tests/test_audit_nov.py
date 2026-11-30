@@ -249,7 +249,8 @@ class PanelAssets(unittest.TestCase):
         used = set()
         for f in ("templates/index.html", "templates/members.html", "templates/login.html", *app_js_paths(rel=True)):
             used |= set(re.findall(r"\bfa-([a-z0-9-]+)", (ROOT / f).read_text(encoding="utf-8")))
-        generic = {"solid", "brands", "regular", "pulse", "spin", "fw", "lg", "xs", "sm", "xl", "2x", "3x"}
+        generic = {"solid-900", "brands-400",   # 字型檔名（<link rel=preload>），不是圖示
+                   "solid", "brands", "regular", "pulse", "spin", "fw", "lg", "xs", "sm", "xl", "2x", "3x"}
         missing = sorted(n for n in used - generic if not re.search(r"\.fa-" + re.escape(n) + r"[{:,.]", css))
         self.assertEqual(missing, [])
 

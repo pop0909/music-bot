@@ -143,7 +143,7 @@ def build(src=None):
         with open(os.path.join(ROOT, "static", "fonts", name), "wb") as f:
             f.write(data)
         ver = hashlib.sha256(data).hexdigest()[:10]
-        faces.append(f'@font-face{{font-family:"{family}";font-style:normal;font-weight:{weight};font-display:block;'
+        faces.append(f'@font-face{{font-family:"{family}";font-style:normal;font-weight:{weight};font-display:swap;'
                      f'src:url(/static/fonts/{name}?v={ver}) format("woff2")}}')
         print(f"{name}: {len(cps[kind])} 個字形，{len(data)} bytes")
     out = [head, "/* 自帶子集：tools/build_icons.py 產生，請勿手改。只含本專案用到的圖示。 */"]

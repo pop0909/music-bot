@@ -1,5 +1,5 @@
 """PR-UX 改前 / 改後截圖 + 行為檢查（本機 sim.py；所有外網含 discord.com / YouTube / ytimg 一律攔掉）。
-用法：python tools/shot_ux_pr.py <pr1|pr2> <輸出資料夾> [專案根目錄（預設本檔所在的專案；拍「改前」時指向舊版工作樹）]
+用法：python tools/shot_ux_pr.py <pr1|pr2|pr3|pr5|pr6|pr7> <輸出資料夾> [專案根目錄（預設本檔所在的專案；拍「改前」時指向舊版工作樹）]
 深色 / 淺色 × 1440 / 390（pr2 再加 320）。結果寫進 <輸出資料夾>/report.json；有問題結束碼 1。"""
 import asyncio
 import json
@@ -348,6 +348,55 @@ async def sse_release_check(br, base):
     r["open_after_visible_again"] = await pg.evaluate("() => (window.__es || []).filter(s => s.readyState === 1).length")
     REPORT["checks"]["sse_background_release"] = r
     await ctx.close()
+
+
+# PR-UX-5：實際點擊範圍（元素本身 ∪ 透明 ::before 延伸）
+TOUCH_PROBE = """() => {
+  const hit = (el) => { const r = el.getBoundingClientRect(); const b = getComputedStyle(el, '::before');
+    let w = r.width, h = r.height;
+    if (b.content && b.content !== 'none' && b.position === 'absolute') {
+      const px = v => parseFloat(v) || 0;
+      w = Math.max(w, r.width - px(b.left) - px(b.right)); h = Math.max(h, r.height - px(b.top) - px(b.bottom));
+      if (b.height && b.height.endsWith('px') && b.top !== 'auto') h = Math.max(h, px(b.height)); }
+    return [Math.round(w), Math.round(h)]; };
+  const out = {};
+  for (const [k, sel] of [['search_submit', '.btn-search'], ['src_btn', '.search-src-btn'], ['gear', '#btnSettings'], ['item_btn', '.list-item .item-btn']]) {
+    const el = document.querySelector(sel); if (el && el.offsetParent) out[k] = hit(el); }
+  return out; }"""
+CLS_INIT = "window.__cls = 0; try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({type: 'layout-shift', buffered: true}); } catch (e) {}"
+
+
+async def scene_pr5(br, base, theme, w, h):
+    tag = f"{theme}_{w}"
+    ctx, pg, cut, errs = await open_page(br, base, theme, w, h)
+    await pg.evaluate(CLS_INIT)          # 登入後的主頁才算（open_page 已等 1.5 秒；從這裡量之後的跳動）
+    await ensure_playing(pg)
+    await pg.wait_for_timeout(800)
+    REPORT["checks"][f"{tag}_cls_after_ready"] = round(await pg.evaluate("() => window.__cls"), 4)
+    REPORT["checks"][f"{tag}_touch"] = await pg.evaluate(TOUCH_PROBE)
+    REPORT["checks"][f"{tag}_header_h"] = await pg.evaluate("() => document.querySelector('.app-header').getBoundingClientRect().height")
+    await pg.click("#btnSettings"); await pg.wait_for_timeout(350)
+    await shot(pg, f"{tag}_01_settings_menu")
+    if await pg.query_selector("#btnLowPower"):
+        states = [await pg.evaluate("() => document.getElementById('lpState').textContent")]
+        await pg.click("#btnLowPower"); await pg.wait_for_timeout(300)
+        states.append(await pg.evaluate("() => document.getElementById('lpState').textContent"))
+        REPORT["checks"][f"{tag}_lowpower_on"] = await pg.evaluate("""() => ({ html: document.documentElement.classList.contains('low-power'),
+            menu_open: !document.getElementById('setMenu').hidden, eq_active: document.getElementById('equalizer').classList.contains('active'),
+            playing: state.isPlaying, stored: localStorage.getItem('mb_lowpower') })""")
+        await shot(pg, f"{tag}_02_lowpower_on")
+        await pg.click("#btnLowPower"); await pg.wait_for_timeout(200)
+        states.append(await pg.evaluate("() => document.getElementById('lpState').textContent"))
+        await pg.click("#btnLowPower"); await pg.wait_for_timeout(200)
+        states.append(await pg.evaluate("() => document.getElementById('lpState').textContent"))
+        REPORT["checks"][f"{tag}_lowpower_cycle"] = states
+    else:
+        REPORT["checks"][f"{tag}_lowpower_on"] = "沒有切換列（只有 ?lowpower=1 網址參數）"
+    await pg.keyboard.press("Escape")
+    if errs:
+        problem(f"{tag} 頁面錯誤：{errs[:3]}")
+    await ctx.close()
+
 
 
 async def main():

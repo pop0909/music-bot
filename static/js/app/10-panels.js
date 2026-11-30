@@ -399,6 +399,7 @@ setShuffleUI(!!state.shuffleMode);
             return;
         }
         closeFlys();
+        if (it.dataset.stay) return;                          // 切換型的列（減少動畫）：按了選單留著，看得到新狀態
         menu.hidden = true; menu.classList.remove('sub-open'); btn.setAttribute('aria-expanded', 'false');
         if (it.id === 'btnTheme' && viaKey) btn.focus({ preventScroll: true });
     }, true);

@@ -280,35 +280,61 @@ async function init() {
 
 document.addEventListener('DOMContentLoaded', init);
 
-// ==================== 低效能模式 ====================
+// ==================== 低效能模式（設定選單「減少動畫與特效」：自動 / 開 / 關） ====================
 // 毛玻璃（backdrop-filter）與大範圍模糊很吃 GPU。偵測到低階裝置或實測掉幀時，
 // 加上 html.low-power：改用半透明純色、停用裝飾動畫（外觀幾乎一樣）。
-// 手動切換：網址加 ?lowpower=1 / ?lowpower=0（會記在 localStorage）。
+// 手動切換：設定選單那一列（按一下循環 自動 → 開 → 關），或網址加 ?lowpower=1 / ?lowpower=0；都記在 localStorage。
+const LP_KEY = 'mb_lowpower';
+const LP_LABEL = { auto: '自動', on: '開', off: '關' };
+let _lpAuto = false;          // 自動模式下偵測的結果（低階裝置 / 掉幀）
+function lowPowerPref() {
+    let v = null; try { v = localStorage.getItem(LP_KEY); } catch (_) {}
+    return v === '1' ? 'on' : v === '0' ? 'off' : 'auto';
+}
+function applyLowPower() {
+    const pref = lowPowerPref();
+    const on = pref === 'on' || (pref === 'auto' && _lpAuto);
+    document.documentElement.classList.toggle('low-power', on);
+    const st = document.getElementById('lpState'), row = document.getElementById('btnLowPower');
+    if (st) st.textContent = pref === 'auto' ? `自動（目前${on ? '開' : '關'}）` : LP_LABEL[pref];
+    if (row) row.setAttribute('aria-label', `減少動畫與特效：${st ? st.textContent : LP_LABEL[pref]}，按一下切換`);
+    if (typeof updateEqualizer === 'function') updateEqualizer();
+    return on;
+}
+function cycleLowPower() {
+    const next = { auto: 'on', on: 'off', off: 'auto' }[lowPowerPref()];
+    try {
+        if (next === 'auto') localStorage.removeItem(LP_KEY);
+        else localStorage.setItem(LP_KEY, next === 'on' ? '1' : '0');
+    } catch (_) {}
+    const on = applyLowPower();
+    if (typeof showToast === 'function')
+        showToast(next === 'auto' ? `減少動畫：自動（目前${on ? '開' : '關'}）` : `減少動畫：${LP_LABEL[next]}`, 'success', 'lowpower');
+    return next;
+}
 (function setupLowPower() {
-    const root = document.documentElement;
     const q = new URLSearchParams(location.search).get('lowpower');
-    if (q === '1' || q === '0') localStorage.setItem('mb_lowpower', q);
-    const saved = localStorage.getItem('mb_lowpower');
-    if (saved === '1') { root.classList.add('low-power'); return; }
-    if (saved === '0') return;
-    const weak = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) ||
+    if (q === '1' || q === '0') { try { localStorage.setItem(LP_KEY, q); } catch (_) {} }
+    _lpAuto = !!((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) ||
                  (navigator.deviceMemory && navigator.deviceMemory <= 2) ||
-                 (navigator.connection && navigator.connection.saveData);
-    if (weak) { root.classList.add('low-power'); return; }
-    // 實測：載入 2 秒後量 90 個畫格，平均超過 28ms（< ~35fps）就切到低效能模式
+                 (navigator.connection && navigator.connection.saveData));
+    applyLowPower();
+    const row = document.getElementById('btnLowPower');
+    if (row) row.addEventListener('click', cycleLowPower);
+    if (_lpAuto) return;
+    // 實測：載入 2 秒後量 90 個畫格，平均超過 28ms（< ~35fps）就判定掉幀（只影響「自動」）
     setTimeout(() => {
-        if (document.hidden) return;
+        if (document.hidden || lowPowerPref() !== 'auto') return;
         let n = 0, start = 0;
         const tick = (t) => {
             if (!start) start = t;
             if (++n < 90) return requestAnimationFrame(tick);
             if ((t - start) / (n - 1) > 28) {
-                root.classList.add('low-power');
-                console.info('[perf] 偵測到掉幀，已啟用低效能模式（?lowpower=0 可關閉）');
+                _lpAuto = true;
+                applyLowPower();
+                console.info('[perf] 偵測到掉幀，已啟用低效能模式（設定選單可改）');
             }
         };
         requestAnimationFrame(tick);
     }, 2000);
 })();
-
-
