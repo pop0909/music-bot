@@ -103,6 +103,19 @@ class RangeProxyRecovery(unittest.TestCase):
     def local(self, page="https://www.youtube.com/watch?v=NxN61sK-Y2Q"):
         return rangeproxy.input_url(self.base, page=page)
 
+    @staticmethod
+    def await_log(cm, *needles, timeout=10.0):
+        """「重試成功」這類 log 是代理執行緒把最後一塊資料送出「之後」才寫的：只有一段的請求，
+        用戶端可能先收完、assertLogs 就先結束 → 在 Windows / 忙碌時偶爾漏掉（2026-11 不穩定測試的根因）。
+        這裡等到每個字串都出現（最多 timeout 秒）；用 Event.wait 而不是 time.sleep（time.sleep 在 setUp 被換成空函式）"""
+        ev = threading.Event()
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            out = "\n".join(cm.output)
+            if all(n in out for n in needles):
+                return
+            ev.wait(0.01)
+
     def get(self, url, rng="bytes=0-"):
         req = urllib.request.Request(url, headers={"Range": rng})
         with urllib.request.urlopen(req, timeout=20) as r:
@@ -139,10 +152,7 @@ class RangeProxyRecovery(unittest.TestCase):
         _Up.mode = {"first_403": 4}
         with self.assertLogs(rangeproxy.log, "INFO") as cm:
             st, body = self.get(self.local(), "bytes=0-2097151")
-            # 「重試 N 次後成功」是代理執行緒把資料送完「之後」才寫的；用戶端可能先收完 → 等那一行出現（最多 5 秒）
-            deadline = time.monotonic() + 5
-            while not any("次後成功" in x for x in cm.output) and time.monotonic() < deadline:
-                time.sleep(0.02)
+            self.await_log(cm, "次後成功")
         self.assertEqual(body, DATA[:2097152])
         self.assertEqual(self.resolved, [])
         self.assertTrue(all("fresh=" not in p for p, _ in _Up.seen))
@@ -274,12 +284,28 @@ class RangeProxyRecovery(unittest.TestCase):
         _Up.mode = {"cold_403_gens": 2}   # fresh=0,1 → 403；fresh=2 → OK
         with self.assertLogs(rangeproxy.log, "INFO") as cm:
             st, body = self.get(self.local(), "bytes=0-2097151")
+            self.await_log(cm, "已重新解析並換上新網址", "重試成功")
         self.assertEqual(body, DATA[:2097152])
         self.assertEqual(len(self.resolved), 2)
         out = "\n".join(cm.output)
         self.assertIn("已重新解析並換上新網址", out)
         self.assertIn("重試成功", out)
         self.assertTrue(any("fresh=2" in p for p, _ in _Up.seen))
+
+    def test_cold_start_success_log_written_late_is_still_seen(self):
+        """回歸：模擬代理執行緒在用戶端收完之後才寫「重試成功」（Windows / 忙碌時的排程），測試仍要穩定通過"""
+        _Up.mode = {"cold_403_gens": 2}
+        real = rangeproxy.log.info
+        def late(msg, *a, **k):
+            if "重試成功" in str(msg):
+                threading.Event().wait(0.3)
+            return real(msg, *a, **k)
+        with mock.patch.object(rangeproxy.log, "info", late), \
+                self.assertLogs(rangeproxy.log, "INFO") as cm:
+            st, body = self.get(self.local(), "bytes=0-2097151")
+            self.await_log(cm, "重試成功")
+        self.assertEqual(body, DATA[:2097152])
+        self.assertIn("重試成功", "\n".join(cm.output))
 
     def test_cold_start_second_refresh_bypasses_min_gap(self):
         """上一輪剛換的網址又立刻 403 時，不可被 REFRESH_MIN_GAP 擋住沿用壞網址"""
