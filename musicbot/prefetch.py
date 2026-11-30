@@ -47,8 +47,15 @@ def extract_stream(page_url):
     from . import bilibili
     if bilibili.is_page(page_url):
         return bilibili.extract_stream(page_url)
-    with yt_dlp.YoutubeDL(ytdl.build_opts(ydl_opts_single)) as ydl:
-        info = ydl.extract_info(page_url, download=False)
+    from . import cookiewatch
+    try:
+        with yt_dlp.YoutubeDL(ytdl.build_opts(ydl_opts_single)) as ydl:
+            info = ydl.extract_info(page_url, download=False)
+    except Exception as e:
+        cookiewatch.report_failure(e, f"解析 {page_url}")      # 機器人驗證 / cookies 失效 → 確認後私訊擁有者
+        raise
+    if "youtu" in page_url:
+        cookiewatch.report_success(f"解析 {page_url}")
     thumb = info.get("thumbnail", "")
     if not thumb and info.get("id"):
         thumb = f"https://i.ytimg.com/vi/{info['id']}/hqdefault.jpg"

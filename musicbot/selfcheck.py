@@ -246,6 +246,7 @@ async def run_daily(now=None):
     """跑一次每日檢查。回傳 {"ok": bool, "problems": [...], "resolve_s": float|None, "latency_ms": int|None}"""
     problems = list(check_cookies())
     resolve_s = None
+    blocked = [False]
     t0 = time.monotonic()
     try:
         loop = asyncio.get_running_loop()
@@ -253,6 +254,10 @@ async def run_daily(now=None):
         resolve_s = round(time.monotonic() - t0, 2)
     except Exception as e:
         from . import ytdl
+        from . import cookiewatch
+        blocked[0] = bool(cookiewatch.classify(e))
+        if blocked[0]:
+            cookiewatch.report_failure(e, "每日自我檢查（解析測試影片）", confirmed=True)
         msg = "YouTube 要求機器人驗證（cookies 可能失效）" if ytdl.is_bot_check(e) else str(e)[:200]
         if isinstance(e, asyncio.TimeoutError):
             msg = f"超過 {RESOLVE_TIMEOUT} 秒沒有回應"
@@ -269,7 +274,8 @@ async def run_daily(now=None):
         _save_state(st)
     if problems:
         log.warning("[自我檢查] 每日檢查發現問題：" + "；".join(t for _, t in problems))
-        notify(problems, "⚠️ 每日自我檢查發現問題", now=now)
+        # 機器人驗證已由 cookiewatch 私訊（含恢復通知）→ 這裡不重複私訊同一件事
+        notify([p for p in problems if not (p[0] == "resolve_fail" and blocked[0])], "⚠️ 每日自我檢查發現問題", now=now)
     else:
         log.info(f"[自我檢查] 每日檢查正常：cookies OK、解析 {resolve_s} 秒、延遲 {latency_ms} ms")
     return {"ok": not problems, "problems": [k for k, _ in problems], "resolve_s": resolve_s, "latency_ms": latency_ms}

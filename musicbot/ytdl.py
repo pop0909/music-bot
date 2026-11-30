@@ -252,8 +252,12 @@ def cookies_configured():
 
 
 def is_bot_check(err):
-    """例外或訊息是否為 YouTube 的「確認你不是機器人」"""
+    """例外或訊息是否為 YouTube 的「確認你不是機器人」
+    「Sign in to confirm your age」是單一影片的年齡限制（也是 sign in to confirm you… 開頭），不算：
+    以前會被當成機器人驗證 → 整個暫停播放、提示更新 cookies；現在照一般失敗處理（跳下一首、顯示年齡限制）"""
     msg = str(err or "").lower()
+    if "confirm your age" in msg:
+        return False
     return any(m in msg for m in _BOT_CHECK_MARKERS)
 
 

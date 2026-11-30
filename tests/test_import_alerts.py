@@ -50,13 +50,18 @@ class Alerts(unittest.TestCase):
         alerts._last_sent.clear(); alerts._recent.clear()
 
     def test_rate_limit_and_threshold(self):
-        with mock.patch.object(alerts, "alert", wraps=lambda k, t, force=False: True) as al:
+        from musicbot import cookiewatch
+        with mock.patch.object(alerts, "alert", wraps=lambda k, t, force=False: True) as al, \
+                mock.patch.object(cookiewatch, "report_failure") as rf:
+            for _ in range(3):
+                alerts.note_error(Exception("ERROR: Sign in to confirm you’re not a bot"), "x")
+            al.assert_not_called()                  # 機器人驗證交給 cookiewatch，不再發 youtube_block
+            self.assertEqual(rf.call_count, 3)
             for _ in range(2):
-                alerts.note_error(Exception("ERROR: Sign in to confirm you're not a bot"), "x")
+                alerts.note_error(Exception("HTTP Error 403: Forbidden"), "x")
             al.assert_not_called()
-            alerts.note_error(Exception("Sign in to confirm you’re not a bot"), "x")
-            self.assertEqual(al.call_args[0][0], "youtube_block")
             alerts.note_error(Exception("HTTP Error 403: Forbidden"), "x")
+            self.assertEqual(al.call_args[0][0], "youtube_403")
             alerts.note_error(Exception("random"), "x")
             self.assertEqual(al.call_count, 1)
 

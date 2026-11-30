@@ -1,7 +1,7 @@
 """出事通知：私訊擁有者（.env 的 OWNER_ID，沒設就用 Discord 應用程式擁有者）
 
 - 異常重啟／當機：啟動時讀 data/last_exit.json 判斷上次是否正常關閉
-- YouTube 機器人驗證／403 一直發生（10 分鐘內 3 次）
+- YouTube 一直回 403（10 分鐘內 3 次）；機器人驗證 / cookies 失效改由 cookiewatch.py 通知（含恢復通知）
 - 連續播放失敗
 每種通知 30 分鐘最多 1 則。
 """
@@ -93,12 +93,14 @@ def _count(kind):
 
 
 def note_error(err, context=""):
-    """記錄 yt-dlp 錯誤；機器人驗證或 403 在 10 分鐘內累積 3 次就通知"""
-    from . import ytdl
+    """記錄 yt-dlp 錯誤；403 在 10 分鐘內累積 3 次就通知（機器人驗證 / cookies 失效交給 cookiewatch）"""
+    from . import cookiewatch
     msg = str(err or "")
-    if ytdl.is_bot_check(err):
-        kind, label = "youtube_block", "YouTube 要求機器人驗證（伺服器 IP 被擋，可能需要更新 cookies）"
-    elif "403" in msg and ("forbidden" in msg.lower() or "http error" in msg.lower()):
+    if cookiewatch.classify(err):
+        # 機器人驗證 / cookies 失效：交給 cookiewatch（確認後私訊一次、6 小時提醒、恢復時通知），這裡不再另外發
+        cookiewatch.report_failure(err, context)
+        return
+    if "403" in msg and ("forbidden" in msg.lower() or "http error" in msg.lower()):
         kind, label = "youtube_403", "YouTube 一直回 403 Forbidden（可能需要更新 yt-dlp 或 cookies）"
     else:
         return

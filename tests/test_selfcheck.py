@@ -158,11 +158,25 @@ class RunDailyTest(Base):
 
         def boom():
             raise RuntimeError("ERROR: Sign in to confirm you're not a bot")
-        r, al = self.run_daily(resolve=boom, now=ts(2026, 11, 14, 9))
+        from musicbot import cookiewatch
+        with mock.patch.object(cookiewatch, "report_failure") as rf:
+            r, al = self.run_daily(resolve=boom, now=ts(2026, 11, 14, 9))
         self.assertFalse(r["ok"])
         self.assertEqual(r["problems"], ["resolve_fail"])
+        # 機器人驗證改由 cookiewatch 私訊（含恢復通知），每日檢查不重複私訊同一件事
+        al.assert_not_called()
+        rf.assert_called_once()
+        self.assertTrue(rf.call_args.kwargs.get("confirmed"))
+
+    def test_resolve_fail_other_error_still_dms(self):
+        self.write(GOOD)
+
+        def boom():
+            raise RuntimeError("ERROR: HTTP Error 500")
+        r, al = self.run_daily(resolve=boom, now=ts(2026, 11, 14, 9))
+        self.assertEqual(r["problems"], ["resolve_fail"])
         al.assert_called_once()
-        self.assertIn("機器人驗證", al.call_args.args[1])
+        self.assertIn("HTTP Error 500", al.call_args.args[1])
 
     def test_latency_and_cookie_problems(self):
         self.write(YTDLP)

@@ -73,6 +73,8 @@ async def on_ready():
     except Exception as e:
         log.warning(f"[自我檢查] 啟動檢查失敗：{e!r}")
     selfcheck.start(client)                  # 每日自我檢查（台北 09:00）
+    from . import cookiewatch
+    cookiewatch.start()                      # cookies 失效期間每 30 分鐘 / 主檔更新時試一次，恢復就通知
     from . import backup
     backup.start(client)
 
