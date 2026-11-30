@@ -39,8 +39,8 @@ class NarrowSearch(unittest.TestCase):
 
     def test_short_source_labels_keep_accessible_name(self):
         for full, short in (("YouTube", "YT"), ("Bilibili", "B站")):
-            # PR-UX-6：可見的短字也要在名稱裡（WCAG 2.5.3 label-in-name）
-            self.assertIn(f'aria-label="{full}（{short}）"><span class="src-long">{full}</span><span class="src-short" aria-hidden="true">{short}</span>', self.html)
+            # 名稱 = 看得到的字（WCAG 2.5.3 label-in-name）：寬螢幕念 YouTube、窄螢幕念 YT（display:none 的那個不算進名稱）
+            self.assertIn(f'><span class="src-long">{full}</span><span class="src-short">{short}</span>', self.html)
         i = self.css.index("@media (max-width: 400px) {\n    .search-row { padding-left: 12px")
         block = self.css[i:self.css.index("\n}\n", i)]
         self.assertIn(".search-src-btn .src-long { display: none; }", block)

@@ -51,8 +51,10 @@ class Wording(unittest.TestCase):
         self.assertEqual(json.loads(src("chrome-extension", "manifest.json"))["version"], "1.4.1")
 
     def test_label_in_name_for_short_sources(self):
-        self.assertIn('aria-label="YouTube（YT）"', self.html)
-        self.assertIn('aria-label="Bilibili（B站）"', self.html)
+        # 不用 aria-label 蓋掉看得到的字（axe label-content-name-mismatch）
+        for b in re.findall(r'<button[^>]+class="search-src-btn[^>]*>', self.html):
+            self.assertNotIn("aria-label", b)
+        self.assertIn('<span class="src-short">YT</span>', self.html)
 
 
 class RemFontSizes(unittest.TestCase):

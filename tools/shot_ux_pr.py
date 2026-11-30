@@ -1,5 +1,5 @@
 """PR-UX 改前 / 改後截圖 + 行為檢查（本機 sim.py；所有外網含 discord.com / YouTube / ytimg 一律攔掉）。
-用法：python tools/shot_ux_pr.py <pr1|pr2|pr3|pr5|pr6|pr7> <輸出資料夾> [專案根目錄（預設本檔所在的專案；拍「改前」時指向舊版工作樹）]
+用法：python tools/shot_ux_pr.py <pr1|pr2|pr3|pr5|pr6|pr7|pr8> <輸出資料夾> [專案根目錄（預設本檔所在的專案；拍「改前」時指向舊版工作樹）]
 深色 / 淺色 × 1440 / 390（pr2 再加 320）。結果寫進 <輸出資料夾>/report.json；有問題結束碼 1。"""
 import asyncio
 import json
@@ -197,7 +197,7 @@ MENU_PROBE = """() => { const m = document.getElementById('modeMenu'); const ite
 
 SEARCH_PROBE = """() => { const i = document.getElementById('searchInput'); const r = document.querySelector('.search-row').getBoundingClientRect();
   return { inputW: i.clientWidth, placeholder: i.placeholder, rowRight: r.right, vw: innerWidth,
-    srcNames: [...document.querySelectorAll('.search-src-btn')].map(b => b.getAttribute('aria-label') || b.textContent.trim()) }; }"""
+    srcNames: [...document.querySelectorAll('.search-src-btn')].map(b => b.getAttribute('aria-label') || b.innerText.trim()) }; }"""
 
 
 async def scene_pr2(br, base, theme, w, h):
@@ -387,6 +387,63 @@ async def run_axe(pg):
     r = await pg.evaluate("""async () => { const r = await axe.run(document, { resultTypes: ['violations'] });
       return r.violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, t: v.nodes.slice(0, 3).map(n => n.target.join(' ')) })); }""")
     return r
+
+
+# 純白 / 純黑主題：主要文字色對底色、選單底色的對比（AA 文字 ≥ 4.5）
+TOKEN_CONTRAST = """() => {
+  const cs = getComputedStyle(document.documentElement);
+  const parse = (s) => { s = s.trim(); const d = document.createElement('div'); d.style.color = s; document.body.appendChild(d);
+    const m = getComputedStyle(d).color.match(/[\\d.]+/g).map(Number); d.remove(); return m; };
+  const over = (fg, bg) => { const a = fg.length > 3 ? fg[3] : 1; return [0, 1, 2].map(i => fg[i] * a + bg[i] * (1 - a)); };
+  const lum = (c) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return +((Math.max(x, y) + .05) / (Math.min(x, y) + .05)).toFixed(2); };
+  const bg = parse(cs.getPropertyValue('--bg')), pop = over(parse(cs.getPropertyValue('--pop-bg')), bg);
+  const card = over(parse(cs.getPropertyValue('--glass')), bg);
+  const out = { bg: cs.getPropertyValue('--bg').trim(), body_bg: getComputedStyle(document.body).backgroundColor };
+  for (const v of ['--text', '--sub', '--faint', '--accent', '--accent-2', '--danger', '--success', '--warning']) {
+    const c = over(parse(cs.getPropertyValue(v)), bg);
+    out[v] = { on_bg: ratio(c, bg), on_card: ratio(c, card), on_pop: ratio(c, pop) };
+  }
+  out.card_border_vs_bg = ratio(over(parse(cs.getPropertyValue('--glass-border')), bg), bg);
+  out.card_fill_vs_bg = ratio(card, bg);
+  return out; }"""
+
+
+async def scene_pr8(br, base, theme, w, h):
+    """純白 / 純黑主題：首頁、展開畫面、設定選單、對話框、登入頁；axe 對比 + 色票對比"""
+    tag = f"{theme}_{w}"
+    ctx, pg, cut, errs = await open_page(br, base, theme, w, h, bypass_csp=True)
+    await ensure_playing(pg)
+    c = REPORT["checks"]
+    c[f"{tag}_tokens"] = await pg.evaluate(TOKEN_CONTRAST)
+    c[f"{tag}_theme_color_meta"] = await pg.evaluate("() => document.querySelector('meta[name=theme-color]').content")
+    await shot(pg, f"{tag}_01_home")
+    c[f"{tag}_axe_home"] = await run_axe(pg)
+    await pg.click("#btnSettings"); await pg.wait_for_timeout(350)
+    await shot(pg, f"{tag}_02_settings_menu")
+    await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
+    first = await pg.query_selector("#playlistList .list-item .btn-edit")
+    if first:
+        await first.click(); await pg.wait_for_timeout(600)
+        await shot(pg, f"{tag}_03_edit_modal")
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
+    await pg.evaluate("() => openNpView()"); await pg.wait_for_timeout(800)
+    await shot(pg, f"{tag}_04_np_open")
+    c[f"{tag}_axe_np"] = await run_axe(pg)
+    await pg.evaluate("() => closeNpView()"); await pg.wait_for_timeout(400)
+    if errs:
+        problem(f"{tag} 頁面錯誤：{errs[:3]}")
+    await ctx.close()
+    # 登入頁（自己的 inline 色票）
+    ctx = await br.new_context(viewport={"width": w, "height": h}, color_scheme=theme, locale="zh-TW", is_mobile=w < 600, has_touch=w < 600, device_scale_factor=2 if w < 600 else 1)
+    await ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
+    pg = await ctx.new_page()
+    await pg.add_init_script(f"try{{localStorage.setItem('theme','{theme}')}}catch(e){{}}")
+    await pg.goto(base + "/login", wait_until="domcontentloaded"); await pg.wait_for_timeout(500)
+    c[f"{tag}_login_bg"] = await pg.evaluate("() => getComputedStyle(document.body).backgroundColor")
+    await shot(pg, f"{tag}_05_login")
+    await ctx.close()
+
 
 
 async def tab_walk(pg, start, stop_sel, limit=80):

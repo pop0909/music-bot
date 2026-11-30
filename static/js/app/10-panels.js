@@ -235,7 +235,7 @@ setShuffleUI(!!state.shuffleMode);
     const meta = document.querySelector('meta[name="theme-color"]');
     const apply = (t) => {
         document.documentElement.dataset.theme = t;
-        if (meta) meta.content = t === 'light' ? '#f7f6fb' : '#07060b';
+        if (meta) meta.content = t === 'light' ? '#ffffff' : '#000000';
         if (btn) {   // 齒輪選單裡的一項：圖示 + 文字（顯示「按下去會變成什麼」）
             const ic = btn.querySelector('i'), lb = btn.querySelector('.set-label');
             if (ic) ic.className = t === 'light' ? 'fas fa-moon' : 'fas fa-sun';
