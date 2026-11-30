@@ -83,6 +83,8 @@ async def stop_playback(gid, vc=None, guild=None):
         except Exception:
             pass
     await _p._clear_guild_state(gid)
+    from .state import user_stopped
+    user_stopped[gid] = True             # 接下來 after_play → play_next 不補推薦歌（停止 = 真的停）
     if vc:
         try:
             vc.stop()

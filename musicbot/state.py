@@ -115,6 +115,8 @@ def remember_duration(url, duration):
 # 循環模式輔助狀態
 loop_current = {}           # guild_id: (url, title)  單曲循環要重播的那首（目前歌曲）
 manual_advance = {}         # guild_id: True  使用者按了跳過 / 指定播放 → 下一次 play_next 不重播
+# 使用者剛按「停止」：vc.stop() 觸發的 after_play → play_next 不要用自動推薦 / 隨機循環補歌（開播成功就清掉）
+user_stopped = {}           # guild_id: True
 
 
 # ==================== 佇列上限（.env 的 QUEUE_MAX，預設 500） ====================

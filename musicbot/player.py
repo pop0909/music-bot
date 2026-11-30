@@ -21,7 +21,7 @@ from .state import (
     paused_position, progress_versions, progress_tasks, current_voice_channel, is_playing_state,
     is_paused_state, loop_modes, saved_queues, local_playlist, play_failures, play_locks,
     play_notices, song_meta, note_song_meta, now_playing_stream, remember_duration, notify_change,
-    loop_current, manual_advance,
+    loop_current, manual_advance, user_stopped,
 )
 
 # 連續失敗幾次就停止自動接下一首（避免 YouTube 403 時無限重試洗頻）
@@ -235,7 +235,11 @@ def _cancel_progress(guild_id):
 
 
 async def _refill_or_finish(guild_id):
-    """佇列空了：隨機循環抽一首 / 自動推薦接一首 → True；都沒有 → 收工（面板顯示播放完畢）→ False"""
+    """佇列空了：隨機循環抽一首 / 自動推薦接一首 → True；都沒有 → 收工（面板顯示播放完畢）→ False
+    剛按停止（user_stopped）→ 不補歌，直接收工"""
+    if user_stopped.pop(guild_id, False):
+        _mark_finished(guild_id)
+        return False
     if guild_id in random_loop_guilds and random_loop_guilds[guild_id] and local_playlist:
         s = prefetch.take_random_pick(guild_id)   # 預先抽好（可能已預熱）的那首；避開剛播過的
         queues.setdefault(guild_id, []).append((s["url"], s["title"]))
@@ -247,6 +251,13 @@ async def _refill_or_finish(guild_id):
         note_song_meta(guild_id, pick[0], requester=None, source="autoplay")
         log.info(f"[自動推薦] {guild_id} 接下一首：{pick[1]}")
         return True
+    _mark_finished(guild_id)
+    await _update_panel(guild_id, "播放完畢，佇列已空", view=None, remove=True)
+    return False
+
+
+def _mark_finished(guild_id):
+    """佇列播完 / 停止後收尾：清掉「播放中」的狀態（不動佇列與使用者設定）"""
     if guild_id in now_playing:
         del now_playing[guild_id]
     is_playing_state[guild_id] = False
@@ -255,8 +266,6 @@ async def _refill_or_finish(guild_id):
     song_durations.pop(guild_id, None)  # 播完了：面板不要還顯示上一首的長度
     now_playing_url.pop(guild_id, None)
     prewarm.discard(guild_id)
-    await _update_panel(guild_id, "播放完畢，佇列已空", view=None, remove=True)
-    return False
 
 
 def _ensure_voice_client(guild_id):
@@ -382,6 +391,7 @@ def _start_playback(guild_id, vc, source, channel, flat_url, title, warm, advanc
     _start_history_watch(guild_id, version, flat_url, title, thumbnail, duration or 0)
     prewarm.start(guild_id, version)   # 快播完時預熱下一首的 FFmpeg
     play_failures.pop(guild_id, None)  # 成功開播，重置失敗計數
+    user_stopped.pop(guild_id, None)   # 停止後又點歌開播了 → 之後播完照常自動推薦
     play_notices.pop(guild_id, None)
     autoplay.remember(guild_id, flat_url)  # 記錄播放歷史（自動推薦的種子與去重）
     prefetch.ensure(guild_id)  # 背景預先解析下一首
