@@ -860,6 +860,8 @@ html[data-theme="light"] .stroke-bg .s-cyan { opacity: .13; }
 /* ================== 低效能模式（app.js 自動偵測，或網址 ?lowpower=1） ================== */
 html.low-power .app-header,
 html.low-power .toast,
+html.low-power .player-bar,
+html.low-power .modal,
 html.low-power .modal-overlay { backdrop-filter: none; -webkit-backdrop-filter: none; }
 html.low-power .app-header { background: rgba(17,17,27,.92); }
 html.low-power .np-card:not(.np-preblur)::before { filter: none; opacity: .12; will-change: auto; }
@@ -2477,3 +2479,30 @@ textarea:focus-visible,
 .search-result-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* 淺色主題佇列徽章：#d6006f 在粉底上只有 3.94，加深到約 6:1（AA） */
 :where(html[data-theme="light"]) .queue-badge-pos { color: #9d0055; }
+
+/* ================== PR-UX-7 玻璃：預設「假玻璃」，真模糊只放在對話框 ==================
+   假玻璃 = 半透明底 + 上緣 1px 亮邊 + 很淡的陰影，不即時取樣背後畫面，捲動 / 重繪零成本。
+   真模糊（backdrop-filter）只給對話框（#editModal / #askModal 的 .modal，12px）：開著時背後不捲動、面積小。
+   播放列實測（4× CPU 節流、捲動 + 展開 / 收合，tools/shot_ux_pr.py pr7）：幀間隔沒變，但合成執行緒工時約 3 倍
+   （VizCompositor 約 0.56 秒 → 1.7 秒）→ 流暢優先，播放列只用假玻璃。要試真模糊：把下面 .modal 那段複製給 .player-bar 即可。
+   一律不開：html.low-power（設定選單「減少動畫與特效」）、prefers-reduced-motion、觸控 / 無滑鼠裝置、不支援的瀏覽器。 */
+:root {
+    --glass-hi: rgba(255, 255, 255, .07);                /* 卡片 / 播放列上緣亮邊 */
+    --bar-shadow: 0 -14px 34px -16px rgba(0, 0, 0, .8);
+    --modal-glass: rgba(22, 22, 34, .84);                /* 有真模糊時對話框的半透明底 */
+}
+html[data-theme="light"] {
+    --glass-hi: rgba(255, 255, 255, .95);
+    --bar-shadow: 0 -14px 34px -16px rgba(40, 30, 80, .2);
+    --modal-glass: rgba(255, 255, 255, .88);
+}
+.glass { box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow); }
+.player-bar { box-shadow: inset 0 1px 0 var(--glass-hi), var(--bar-shadow); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+        html:not(.low-power) .modal {
+            background: var(--modal-glass);
+            -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+        }
+    }
+}

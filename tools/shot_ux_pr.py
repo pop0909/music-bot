@@ -260,6 +260,123 @@ async def scene_pr6(br, base, theme, w, h):
 
 
 
+BLUR_PROBE = """() => { const f = el => el ? (getComputedStyle(el).backdropFilter || getComputedStyle(el).webkitBackdropFilter || 'none') : null;
+  return { player_bar: f(document.querySelector('.player-bar')), modal: f(document.querySelector('#editModal .modal')),
+           header: f(document.querySelector('.app-header')), card: f(document.querySelector('.glass:not(.modal)')),
+           bar_bg: getComputedStyle(document.querySelector('.player-bar')).backgroundColor }; }"""
+
+FRAME_JS = """async (ms) => { const t = []; let last = 0; const end = performance.now() + ms;
+  await new Promise(res => { const f = (now) => { if (last) t.push(now - last); last = now; if (now < end) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
+  t.sort((a, b) => a - b); const avg = t.reduce((a, b) => a + b, 0) / t.length;
+  return { frames: t.length, avg: +avg.toFixed(2), p95: +t[Math.floor(t.length * .95)].toFixed(2), over50: t.filter(x => x > 50).length }; }"""
+
+
+def trace_cost(raw):
+    """合成 / 繪製執行緒（VizCompositor、GPU、Compositor、Raster）上的總工作時間（ms）——模糊的成本在這裡，不在主執行緒"""
+    ev = json.loads(raw)
+    ev = ev["traceEvents"] if isinstance(ev, dict) else ev
+    names = {}
+    for e in ev:
+        if e.get("ph") == "M" and e.get("name") == "thread_name":
+            names[(e["pid"], e["tid"])] = e["args"]["name"]
+    want = ("VizCompositorThread", "CrGpuMain", "Compositor", "CompositorTileWorker", "CrRendererMain")
+    tot = {k: 0.0 for k in want}
+    # 只算每條執行緒最外層的 X 事件（避免巢狀重複算）
+    by = {}
+    for e in ev:
+        if e.get("ph") != "X" or "dur" not in e:
+            continue
+        n = names.get((e["pid"], e["tid"]), "")
+        n = next((k for k in want if n.startswith(k)), None)
+        if n:
+            by.setdefault((e["pid"], e["tid"], n), []).append((e["ts"], e["ts"] + e["dur"]))
+    for (pid, tid, n), iv in by.items():
+        iv.sort(); end = -1
+        for s, t in iv:
+            if s >= end:
+                tot[n] += (t - s) / 1000; end = t
+            elif t > end:
+                tot[n] += (t - end) / 1000; end = t
+    return {k: round(v, 1) for k, v in tot.items()}
+
+
+async def perf_run(pg, ctx, br=None):
+    """4× CPU 節流下：捲動清單 + 展開 / 收合播放畫面，量 rAF 幀間隔 + 合成 / 繪製執行緒總工時（tracing）"""
+    cdp = await ctx.new_cdp_session(pg)
+    await cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4})
+    out = {}
+    if br is not None:
+        await br.start_tracing(page=pg, categories=["toplevel", "viz", "gpu", "cc", "disabled-by-default-devtools.timeline"])
+    try:
+        await pg.mouse.move(700, 450)
+        meas = asyncio.ensure_future(pg.evaluate(FRAME_JS, 3000))
+        for i in range(30):
+            await pg.mouse.wheel(0, 120 if (i // 10) % 2 == 0 else -120); await pg.wait_for_timeout(90)
+        out["scroll"] = await meas
+        meas = asyncio.ensure_future(pg.evaluate(FRAME_JS, 4000))
+        for _ in range(3):
+            await pg.evaluate("() => openNpView()"); await pg.wait_for_timeout(650)
+            await pg.evaluate("() => closeNpView()"); await pg.wait_for_timeout(650)
+        out["np_toggle"] = await meas
+    finally:
+        await cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
+        if br is not None:
+            out["thread_ms"] = trace_cost(await br.stop_tracing())
+    return out
+
+
+async def scene_pr7(br, base, theme, w, h):
+    """PR-UX-7：假玻璃 + 播放列 / 對話框小範圍真模糊；低效能、減少動態、觸控時一律關"""
+    tag = f"{theme}_{w}"
+    ctx, pg, cut, errs = await open_page(br, base, theme, w, h)
+    await ensure_playing(pg)
+    for i in range(8):
+        await pg.evaluate(f"() => API.queueAdd('https://www.youtube.com/watch?v=Q{i:010d}', '捲動用 {i}')")
+    await pg.wait_for_timeout(800)
+    REPORT["checks"][f"{tag}_blur"] = await pg.evaluate(BLUR_PROBE)
+    await shot(pg, f"{tag}_01_home")
+    await pg.evaluate("() => window.scrollTo(0, 400)"); await pg.wait_for_timeout(300)
+    await shot(pg, f"{tag}_02_scrolled_bar")
+    await pg.evaluate("() => window.scrollTo(0, 0)")
+    await pg.evaluate("() => openNpView()"); await pg.wait_for_timeout(700)
+    await shot(pg, f"{tag}_03_np_open")
+    await pg.evaluate("() => closeNpView()"); await pg.wait_for_timeout(500)
+    first = await pg.query_selector("#playlistList .list-item .btn-edit")
+    if first:
+        await first.click(); await pg.wait_for_timeout(600)
+        REPORT["checks"][f"{tag}_blur_modal_open"] = await pg.evaluate(BLUR_PROBE)
+        await shot(pg, f"{tag}_04_edit_modal")
+        await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
+    # 低效能：真模糊要關
+    await pg.evaluate("() => document.documentElement.classList.add('low-power')"); await pg.wait_for_timeout(200)
+    REPORT["checks"][f"{tag}_blur_low_power"] = await pg.evaluate(BLUR_PROBE)
+    await shot(pg, f"{tag}_05_low_power")
+    await pg.evaluate("() => document.documentElement.classList.remove('low-power')")
+    # 4× CPU 節流（只量桌面：手機本來就不開真模糊）：有真模糊 vs 同一頁強制關掉真模糊
+    if w >= 1024:
+        on = await perf_run(pg, ctx, br)
+        await pg.add_style_tag(content=".player-bar, .modal { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }")
+        await pg.wait_for_timeout(300)
+        off = await perf_run(pg, ctx, br)
+        REPORT["checks"][f"{tag}_perf_4x"] = {"real_blur": on, "no_blur": off}
+    if errs:
+        problem(f"{tag} 頁面錯誤：{errs[:3]}")
+    await ctx.close()
+    # prefers-reduced-motion：真模糊要關
+    if w >= 1024:
+        ctx2 = await br.new_context(viewport={"width": w, "height": h}, color_scheme=theme, reduced_motion="reduce", locale="zh-TW")
+        await ctx2.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
+        pg2 = await ctx2.new_page()
+        await pg2.add_init_script(f"try{{localStorage.setItem('theme','{theme}')}}catch(e){{}}")
+        await pg2.goto(base + "/login", wait_until="domcontentloaded")
+        await pg2.fill("#key", OWNER); await pg2.click("button[type=submit]")
+        await pg2.wait_for_function("() => !location.pathname.includes('/login')", timeout=10000)
+        await pg2.wait_for_timeout(1200)
+        REPORT["checks"][f"{tag}_blur_reduced_motion"] = await pg2.evaluate(BLUR_PROBE)
+        await ctx2.close()
+
+
+
 AXE = next((p for p in ("/workspace/t16-work/node_modules/axe-core/axe.min.js", "/workspace/music-bot-ui-audit/axe.min.js") if os.path.exists(p)), None)
 
 
@@ -433,7 +550,8 @@ async def main():
     proc, base = start_sim()
     try:
         async with async_playwright() as p:
-            br = await p.chromium.launch(headless=True)
+            # UXSHOT_HEADED=1：有畫面的瀏覽器（軟體繪製），量 PR-UX-7 幀時才反映真正的合成 / 模糊成本（headless 的 rAF 不等繪製）
+            br = await p.chromium.launch(headless=not os.getenv("UXSHOT_HEADED"))
             sizes = [(1440, 900), (390, 844)] + ([(320, 640)] if PR in ("pr2", "pr6") else [])
             if os.getenv("UXSHOT_QUICK"):   # 除錯用：UXSHOT_QUICK=320 只拍深色 320
                 q = os.getenv("UXSHOT_QUICK")
