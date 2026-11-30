@@ -94,3 +94,38 @@ class WebHostDefault(unittest.TestCase):
             importlib.reload(config)
             self.assertEqual(config.WEB_HOST, "0.0.0.0")
         importlib.reload(config)
+
+
+class Csp(Base):
+    def test_html_has_csp_with_matching_nonce(self):
+        import re
+        from musicbot import discordauth as _da
+        self.login(__import__("test_webauth").OWN)
+        for path in ("/", "/members"):
+            r = self.get(path)
+            self.assertEqual(r.status_code, 200, path)
+            csp = r.headers["Content-Security-Policy"]
+            self.assertIn("script-src 'self' 'nonce-", csp)
+            self.assertNotIn("unsafe-inline' 'nonce", csp)
+            self.assertIn("frame-ancestors 'none'", csp)
+            self.assertIn("object-src 'none'", csp)
+            nonce = re.search(r"'nonce-([^']+)'", csp).group(1)
+            html = re.sub(r"<!--[\s\S]*?-->", "", r.get_data(as_text=True))
+            scripts = re.findall(r"<script(?![^>]*\bsrc=)([^>]*)>", html)
+            self.assertTrue(scripts, path)
+            for attrs in scripts:
+                self.assertIn(f'nonce="{nonce}"', attrs, path)        # 每個 inline script 都帶這次的 nonce
+            self.assertIsNone(re.search(r"\son[a-z]+\s*=", re.sub(r"<script[\s\S]*?</script>", "", html)), path)
+            self.assertIn("camera=()", r.headers["Permissions-Policy"])
+        with mock.patch.object(_da, "enabled", return_value=False):
+            r = self.client().get("/login", headers={"Host": HOST})
+        self.assertIn("'nonce-", r.headers["Content-Security-Policy"])
+        n1 = re.search(r"'nonce-([^']+)'", r.headers["Content-Security-Policy"]).group(1)
+        r2 = self.client().get("/login", headers={"Host": HOST})
+        self.assertNotEqual(n1, re.search(r"'nonce-([^']+)'", r2.headers["Content-Security-Policy"]).group(1))
+
+    def test_api_json_no_csp_needed_but_permissions_policy(self):
+        self.login(__import__("test_webauth").OWN)
+        r = self.get("/api/me")
+        self.assertNotIn("Content-Security-Policy", r.headers)
+        self.assertIn("Permissions-Policy", r.headers)

@@ -244,12 +244,39 @@ def _renew_login(resp):
     return resp
 
 
+def csp_nonce():
+    """這次回應用的 CSP nonce（每個請求不同；模板裡 inline <script nonce="{{ csp_nonce() }}">）"""
+    n = g.get("csp_nonce")
+    if not n:
+        import secrets
+        n = g.csp_nonce = secrets.token_urlsafe(18)
+    return n
+
+
+@flask_app.context_processor
+def _inject_csp_nonce():
+    return {"csp_nonce": csp_nonce}
+
+
+# 只允許自己網域的程式；inline <script> 要帶這次的 nonce（被注入的 <script> / onerror= 都不會執行）。
+# 圖片：縮圖來自 i.ytimg.com / B 站 / Discord 頭像（https）；樣式保留 'unsafe-inline'（程式大量用 element.style 與 style=）
+CSP_BASE = ("default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' https: data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self'; "
+            "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=()"
+
+
 @flask_app.after_request
 def _security_headers(resp):
-    """不讓別的網站用 iframe 包面板（點擊劫持）、瀏覽器不要猜檔案類型；HTTPS 時要求之後都走 HTTPS（HSTS）"""
+    """不讓別的網站用 iframe 包面板（點擊劫持）、瀏覽器不要猜檔案類型；HTTPS 時要求之後都走 HTTPS（HSTS）；
+    HTML 頁面加 CSP（擋 XSS 注入的腳本）與 Permissions-Policy（面板用不到相機 / 麥克風 / 定位…一律關掉）"""
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
+    resp.headers.setdefault("Permissions-Policy", PERMISSIONS_POLICY)
+    if resp.mimetype == "text/html":
+        # 沒用到 nonce 的頁面（錯誤頁等）也給一個隨機值：等於完全不允許 inline script
+        resp.headers.setdefault("Content-Security-Policy", CSP_BASE.format(nonce=csp_nonce()))
     if webauth.is_https(request):
         resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return resp
