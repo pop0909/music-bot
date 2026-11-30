@@ -23,7 +23,7 @@ flask>=3.1,<4.0
 waitress>=3.0,<4.0
 
 # 讀取 .env 設定
-python-dotenv>=1.0
+python-dotenv>=1.2.4
 
 # 網頁面板狀態頁（CPU / 記憶體）
 psutil>=5.9
