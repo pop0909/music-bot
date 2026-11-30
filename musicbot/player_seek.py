@@ -261,6 +261,11 @@ async def _seek_playing(gid, vc, page_url, pos, version, gen, catch=None):
         song_start_times[gid] = time.time() - pos
         paused_position.pop(gid, None)
         log.info(f"[跳轉] {gid} → {format_time(pos)}")
+        try:
+            from . import prewarm
+            prewarm.after_seek(gid)      # 跳到接近結尾 → 立刻預熱下一首
+        except Exception:
+            pass
         notify_change()
         return {"status": "ok", "position": pos, "paused": False}
 

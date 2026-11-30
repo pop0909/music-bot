@@ -16,7 +16,7 @@ import time
 from .config import log
 from .state import queues, loop_modes, song_durations, progress_versions, song_start_times
 
-LEAD = 8.0          # 剩幾秒時開始預熱
+LEAD = 12.0         # 剩幾秒時開始預熱（8 秒不夠蓋住冷啟動 403 重試最多約 3 秒 + 解析；實測換歌有一半沒熱到）
 MAX_AGE = 45.0      # 預熱好的來源最多保留幾秒（避免上游連線閒置太久）
 POLL = 1.0
 
@@ -27,6 +27,8 @@ _ended = {}         # gid: 上一首結束（after 回呼）的 monotonic 時間
 gaps = []           # 最近幾次換歌間隔：{"ms", "warm", "manual"}
 _watch = {}         # gid: Task
 _priming = {}       # gid: (url, Task) — prepare / 監看共用，同一首只開一次 FFmpeg
+_claimed = {}       # gid: url — play_next 正在等這首的預熱（已從佇列取出，預熱完不要因「不是下一首了」丟掉）
+PRIME_WAIT = 40.0   # play_next 最多等進行中的預熱幾秒（預熱本身含解析 + FFmpeg 第一格，等於現場開的工作）
 stats = {"warmed": 0, "used": 0, "discarded": 0}
 
 
@@ -68,6 +70,7 @@ def note_start(gid, warmed, manual=False):
 def discard(gid):
     """收掉預熱好的來源並停止監看（停止 / 離開 / 睡眠計時器 / 狀態清除時呼叫）"""
     _ended.pop(gid, None)
+    _claimed.pop(gid, None)
     t = _watch.pop(gid, None)
     if t and not t.done() and t is not _current_task():
         t.cancel()
@@ -176,7 +179,8 @@ async def _prime_into_warm(gid, url, *, still_valid=None):
         opts = audio.ffmpeg_options(gid)
         src = open_source(gid, url, res["url"])
         ps = await audio.prime_source(src)
-        if (still_valid is not None and not still_valid()) or _next_want(gid, url) is False:
+        claimed = _claimed.get(gid) == url      # play_next 已取走這首、正在等 → 一定要留著
+        if not claimed and ((still_valid is not None and not still_valid()) or _next_want(gid, url) is False):
             _cleanup(ps)
             return False
         old = _warm.get(gid)
@@ -195,6 +199,36 @@ async def _prime_into_warm(gid, url, *, still_valid=None):
         cur = _priming.get(gid)
         if cur and cur[1] is me:
             _priming.pop(gid, None)
+
+
+def priming(gid, url):
+    """這首是否正在預熱（prepare / 快播完時的監看）"""
+    cur = _priming.get(gid)
+    return bool(cur and cur[0] == url and not cur[1].done())
+
+
+async def await_priming(gid, url, timeout=PRIME_WAIT):
+    """play_next 用：同一首正在預熱 → 等它做完（不要另開一條 FFmpeg、也不浪費它做到一半的 403 重試）。
+    回傳 True = 預熱好了（接著 take() 拿得到）；False = 沒在熱這首 / 失敗 / 逾時（照常自己開）"""
+    if not priming(gid, url):
+        return False
+    _claimed[gid] = url
+    try:
+        end = time.monotonic() + timeout
+        while priming(gid, url) and time.monotonic() < end:
+            await asyncio.sleep(0.02)
+    finally:
+        if _claimed.get(gid) == url:
+            _claimed.pop(gid, None)
+    w = _warm.get(gid)
+    return bool(w and w["url"] == url)
+
+
+def after_seek(gid):
+    """跳轉後：剩不到 LEAD 秒 → 立刻預熱下一首（監看每秒才看一次，剩不到 1.5 秒就不熱了）"""
+    rem = _remaining(gid)
+    if rem is not None and rem <= LEAD:
+        prepare(gid)
 
 
 def _next_want(gid, url):

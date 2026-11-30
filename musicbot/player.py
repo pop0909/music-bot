@@ -332,6 +332,9 @@ async def _open_stream(guild_id, flat_url, opened):
             log.warning(f"[播放] 開播重試 {open_try + 1}/{STREAM_OPEN_RETRIES}：{flat_url}（{last_open_err}）"[:300])
             await asyncio.sleep(0.8)
         # 上一首結尾前已預熱好這首（FFmpeg 已讀到第一格）→ 直接用，換歌不用再等 FFmpeg 開啟
+        if open_try == 0 and prewarm.priming(guild_id, flat_url):
+            # 跳過 / 播這首時 prepare() 已在熱這首（可能正在等冷啟動 403）→ 等它做完，不要再開一條 FFmpeg
+            await prewarm.await_priming(guild_id, flat_url)
         warm = prewarm.take(guild_id, flat_url) if open_try == 0 else None
         # 預先解析命中就直接用快取；否則（或共用進行中的解析）照常用 yt-dlp 解析
         t_r = time.monotonic()
