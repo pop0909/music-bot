@@ -25,6 +25,7 @@ if SIM_DATA != "repo":
     _em.FILE = os.path.join(SIM_DATA, "ext_members.json")
     _ul.FILE = os.path.join(SIM_DATA, "user_playlists.json")
     idlesleep.SESSION_FILE = os.path.join(SIM_DATA, "voice_session.json")
+    idlesleep.SAVED_FILE = os.path.join(SIM_DATA, "sleep_saved.json")
     _al.EXIT_FILE = os.path.join(SIM_DATA, "last_exit.json")
     _wa.SECRET_FILE = os.path.join(SIM_DATA, "panel_secret")
     from musicbot import discordauth as _da

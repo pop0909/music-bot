@@ -55,7 +55,7 @@ class _Pending:
 
 
 PENDING = _Pending()
-PENDING_MESSAGE = "還在處理中（連線語音或解析比較慢），完成後畫面會自動更新，不用重按"
+PENDING_MESSAGE = "還在處理中，好了會自動更新，不用重按"     # 手機上一行放得下（連線語音 / 解析比較慢時）
 RUN_ASYNC_TIMEOUT = 15
 
 
