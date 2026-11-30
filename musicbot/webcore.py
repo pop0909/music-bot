@@ -401,8 +401,13 @@ async def web_play_index(gid, index, actor=None, expect_url=None):
             _spawn(play_next(gid))
         return {"status": "playing", "title": song[1], "accepted": True}
 
-    # 無法連上語音：把歌塞回原位並回報
-    queues[gid].insert(index, song)
+    # 無法連上語音：把剛移到最前面的那份拿回來、放回原位（以前直接 insert → 佇列多一份重複的歌）
+    q = queues.setdefault(gid, [])
+    if q and q[0] is song:
+        q.pop(0)
+    elif song in q:
+        q.remove(song)
+    q.insert(min(index, len(q)), song)
     return {"status": "error", "message": "機器人不在語音頻道，也無法自動重新加入"}
 
 
