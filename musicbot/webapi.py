@@ -88,7 +88,7 @@ def _require_login():
 def login():
     ip = webauth.client_ip(request)
     nxt = webauth.safe_next(request.values.get("next"))
-    if request.method == "GET":
+    if request.method in ("GET", "HEAD"):       # HEAD（監控 / 掃描器）不能掉進 POST 分支被算成輸錯金鑰
         if webauth.current_user():
             return redirect(nxt)
         if discordauth.enabled():
