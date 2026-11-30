@@ -43,7 +43,9 @@ function qs(root, selector, fallbacks) {
   }
   return null;
 }
+const ctxObs = {};
 function run(href, opts = {}, send = async () => ({})) {
+  ctxObs.list = [];
   const body = el('body'), root = el('html'); root.append(body);
   const h1 = el('h1'); h1.textContent = opts.h1 || ''; h1.className = 'video-title';
   const title = el('div'); title.id = 'title';
@@ -60,12 +62,12 @@ function run(href, opts = {}, send = async () => ({})) {
   const document = { documentElement: root, body, title: opts.docTitle || '',
     getElementById: id => all().find(n => n.id === id) || null,
     querySelector: q => qs(root, q, fallbacks),
-    createElement: el, addEventListener(){} };
+    createElement: el, hidden: !!opts.hidden, _l: {}, addEventListener(t, f){ (this._l[t] = this._l[t] || []).push(f) } };
   const u = new URL(href);
   const ctx = { document, location: { href, hostname: u.hostname, pathname: u.pathname }, URL, setTimeout(){}, requestAnimationFrame(){},
-    MutationObserver: class { observe(){} }, chrome: { runtime: { onMessage: { addListener(){} }, sendMessage: send } }, prompt: () => opts.prompt || null, module: {} };
+    MutationObserver: class { constructor(){ (ctxObs.list = ctxObs.list || []).push(this); this.on = false } observe(){ this.on = true } disconnect(){ this.on = false } }, chrome: { runtime: { onMessage: { addListener(){} }, sendMessage: send } }, prompt: () => opts.prompt || null, module: {} };
   vm.runInNewContext(src, ctx);
-  return { api: ctx.module.exports, btn: document.getElementById('musbot-add-btn'), body, title };
+  return { api: ctx.module.exports, btn: document.getElementById('musbot-add-btn'), body, title, document, obs: ctxObs.list[0] };
 }
 let r = run('https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1', { titleRow: true, h1: 'Song' });
 assert.ok(r.btn && r.title.contains(r.btn)); assert.strictEqual(JSON.stringify(r.api.currentVideo()), JSON.stringify({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: "Song" }));
@@ -132,6 +134,21 @@ assert.ok(r.api.currentList() && r.api.currentList().url.includes('collectiondet
   for (let i = 0; i < 4; i++) await new Promise(z => setImmediate(z));
   assert.ok(sent.some(m => m.type === 'listCreate' && m.name === 'New one'));
   assert.strictEqual(sent.filter(m => m.type === 'listAdd').pop().id, 'fff000aaa1');
+  // E5：歌單選單開著按 Esc → 關掉，焦點回到「歌單」鈕
+  let focused = false; pickBtn.focus = () => { focused = true; };
+  pickBtn.click(); await new Promise(z => setImmediate(z)); await new Promise(z => setImmediate(z));
+  assert.ok(r.btn.children.find(c => c.id === 'musbot-picker'), 'Esc 測試：選單要先打開');
+  r.document._l.keydown.forEach(f => f({ key: 'Escape', stopPropagation(){} }));
+  assert.ok(!r.btn.children.find(c => c.id === 'musbot-picker'), 'Esc 要關掉歌單選單');
+  assert.ok(focused, 'Esc 後焦點回到歌單鈕');
+  // E8：背景分頁不觀察 DOM，回到前景重新觀察
+  assert.ok(r.obs && r.obs.on, '前景要觀察');
+  r.document.hidden = true; r.document._l.visibilitychange.forEach(f => f());
+  assert.ok(!r.obs.on, '背景要 disconnect');
+  r.document.hidden = false; r.document._l.visibilitychange.forEach(f => f());
+  assert.ok(r.obs.on, '回前景要重新 observe');
+  const hid = run('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { titleRow: true, h1: 'Song', hidden: true }, send);
+  assert.ok(hid.obs && !hid.obs.on, '一開就在背景：先不觀察');
   // Shorts 也有歌單按鈕
   const s2 = run('https://www.youtube.com/shorts/abcdefghijk', { docTitle: 'Clip - YouTube' }, send);
   assert.ok(s2.btn.children.some(c => c.textContent.includes('歌單')));

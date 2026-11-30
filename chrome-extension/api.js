@@ -3,7 +3,8 @@ const BOT_BASE = 'https://musbot.kdns.fr';
 
 async function botApi(path, body) {
   const { extToken } = await chrome.storage.local.get('extToken');
-  if (!extToken) return { status: 'error', message: '尚未設定金鑰：請到擴充功能「選項」貼上擁有者給你的金鑰' };
+  // 空金鑰不送請求；文案依所在頁面由 popup / 選項頁自己換掉（code: 'no_token'）
+  if (!extToken) return { status: 'error', code: 'no_token', message: '尚未設定金鑰：點擴充功能圖示，按「設定金鑰」貼上擁有者給你的金鑰' };
   try {
     const r = await fetch(BOT_BASE + path, {
       method: body ? 'POST' : 'GET',

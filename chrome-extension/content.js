@@ -237,7 +237,8 @@
     nx.type = 'button'; nx.className = 'musbot-btn ghost'; nx.textContent = '下一首播';
     nx.addEventListener('click', (e) => { e.stopPropagation(); send(true, nx); });
     const pk = document.createElement('button');
-    pk.type = 'button'; pk.className = 'musbot-btn ghost'; pk.textContent = '📁 歌單';
+    pk.type = 'button'; pk.className = 'musbot-btn ghost musbot-pick'; pk.textContent = '📁 歌單';
+    if (pk.setAttribute) pk.setAttribute('aria-haspopup', 'true');
     pk.title = '加到我的個人歌單';
     pk.addEventListener('click', (e) => { e.stopPropagation(); togglePicker(wrap, pk); });
     wrap.append(add, nx, pk);
@@ -250,6 +251,7 @@
 
   // ---------- 加到我的歌單：列出自己的歌單（用自己的金鑰）→ 點一份就加入目前影片 ----------
   const PICK_ID = 'musbot-picker';
+  let pickOpener = null;
   function closePicker() { const p = document.getElementById(PICK_ID); if (p) p.remove(); }
   function pickItem(text, cls, onClick) {
     const b = document.createElement('button');
@@ -266,6 +268,7 @@
   }
   async function togglePicker(wrap, btn) {
     if (document.getElementById(PICK_ID)) { closePicker(); return; }
+    pickOpener = btn;
     const box = document.createElement('div');
     box.id = PICK_ID; box.className = 'musbot-picker' + (wrap.classList.contains('floating') ? ' up' : '');
     box.addEventListener('click', (e) => e.stopPropagation());
@@ -291,15 +294,32 @@
   }
   document.addEventListener('click', closePicker);
   document.addEventListener('yt-navigate-start', closePicker);
+  // E5：Esc 關掉歌單選單，焦點還給「歌單」鈕
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const p = document.getElementById(PICK_ID);
+    if (!p) return;
+    const opener = pickOpener;
+    closePicker();
+    e.stopPropagation();
+    if (opener && opener.focus) opener.focus();
+  }, true);
 
   chrome.runtime.onMessage.addListener((msg) => { if (msg && msg.type === 'toast') toast(msg.text, msg.ok); });
   document.addEventListener('yt-navigate-finish', () => setTimeout(ensureButton, 300));
   let pending = false;
-  new MutationObserver(() => {
+  const mo = new MutationObserver(() => {
     if (pending) return;
     pending = true;
     setTimeout(() => { pending = false; ensureButton(); }, 800);
-  }).observe(document.documentElement, { childList: true, subtree: true });
+  });
+  // E8：分頁在背景時不觀察（YouTube / B 站背景分頁的 DOM 也一直變）；回到前景再接上並補一次
+  const observe = () => mo.observe(document.documentElement, { childList: true, subtree: true });
+  if (!document.hidden) observe();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (mo.disconnect) mo.disconnect(); }
+    else { observe(); ensureButton(); }
+  });
   ensureButton();
   if (typeof module !== 'undefined') module.exports = { videoId, currentVideo, currentList, ensureButton, togglePicker, closePicker, send, sendList };
 })();

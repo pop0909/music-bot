@@ -1,4 +1,4 @@
-"""離線截圖：擴充功能 1.3.0 的 popup、YouTube 按鈕、清單頁、B 站工具列。
+"""離線截圖：擴充功能 1.4.0 的 popup、YouTube 按鈕、清單頁、B 站工具列。
 所有外部網路（含 discord.com、youtube、bilibili、musbot.kdns.fr 以外改由 stub）一律擋下。
 """
 import asyncio, http.server, json, os, socketserver, sys, threading

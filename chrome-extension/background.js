@@ -83,6 +83,14 @@ async function pollImport(tabId, jobId) {
   await toastInTab(tabId, { status: 'error', message: '讀取清單逾時，請到網頁面板查看佇列' });
 }
 
+// 同一份匯入只追一次（popup 連按 / 重開不會重入）
+const _polling = new Set();
+async function startImportPoll(tabId, jobId) {
+  if (_polling.has(jobId)) return;
+  _polling.add(jobId);
+  try { await pollImport(tabId, jobId); } finally { _polling.delete(jobId); }
+}
+
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const isList = info.menuItemId.endsWith('list');
   const isLink = info.menuItemId.startsWith('link-');
@@ -91,7 +99,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     const res = await importList(url);
     if (res.status === 'error' || !res.job) { await toastInTab(tab && tab.id, res); return; }
     await toastInTab(tab && tab.id, { status: 'ok', message: '正在讀取清單…' });
-    pollImport(tab && tab.id, res.job);
+    startImportPoll(tab && tab.id, res.job);
     return;
   }
   const next = info.menuItemId.endsWith('next');
@@ -123,6 +131,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg && msg.type === 'status') { botApi('/api/ext/status').then(reply); return true; }
   if (msg && msg.type === 'control') { botApi('/api/ext/control', msg.body || {}).then(reply); return true; }
   if (msg && msg.type === 'import') { importList(msg.url).then(reply); return true; }
+  // popup 的「加入整個清單」：背景負責追進度並在分頁上提示，popup 關掉也不會中斷
+  if (msg && msg.type === 'importBg') {
+    importList(msg.url).then(async (res) => {
+      if (res && res.status !== 'error' && res.job) {
+        await chrome.storage.local.set({ lastImport: { job: res.job, at: Date.now() } });
+        await toastInTab(msg.tabId, { status: 'ok', message: '正在讀取清單…' });
+        startImportPoll(msg.tabId, res.job);
+      }
+      reply(res);
+    });
+    return true;
+  }
   if (msg && msg.type === 'importStatus' && /^[0-9a-f]{8,32}$/.test(msg.id || '')) {
     botApi('/api/ext/import/' + msg.id).then(reply); return true;
   }
