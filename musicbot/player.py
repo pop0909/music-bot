@@ -105,7 +105,8 @@ async def _clear_guild_state(gid):
     if gid in saved_queues: del saved_queues[gid]
     loop_current.pop(gid, None)
     manual_advance.pop(gid, None)
-    for d in [now_playing, now_playing_url, voice_clients, volume_transformers, volumes]:
+    # 音量是使用者設定（跟循環模式一樣）：停止 / 離開 / 休眠都保留，不要掉回預設值（以前會回到 DEFAULT_VOLUME＝1%）
+    for d in [now_playing, now_playing_url, voice_clients, volume_transformers]:
         if gid in d: del d[gid]
     # 注意：保留 current_voice_channel[gid] — 停止後點歌時需要它來自動重連語音頻道
     if gid in now_playing_thumbnail: del now_playing_thumbnail[gid]
