@@ -21,7 +21,7 @@ from .webcore import (
     get_guild_list, get_guild_status, web_set_normalize,
     set_shuffle_mode,
 )
-from . import webauth
+from . import webauth, volstore
 from .webapi import flask_app
 from . import guildscope
 from . import webapi as _w
@@ -86,9 +86,7 @@ def api_volume():
     level = int(data.get("level", 100))
     with state_lock:
         vol = max(0, min(200, level)) / 100.0
-        volumes[gid] = vol
-        if gid in volume_transformers:
-            volume_transformers[gid].volume = vol
+        volstore.set_volume(gid, vol)
     return jsonify({"status": "ok", "volume": round(vol * 100)})
 
 @flask_app.route("/api/loop", methods=["POST"])

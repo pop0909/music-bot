@@ -335,6 +335,11 @@ async def resume_after_restart():
     from .player import connect_voice
     load_saved()             # 休眠中的佇列（重啟前就休眠的伺服器）
     try:
+        from . import volstore
+        volstore.ensure_loaded()     # 各伺服器上次的音量（跟循環模式一樣，重啟後續播不會掉回預設值）
+    except Exception as e:
+        log.warning(f"[音量] 讀取失敗：{e!r}")
+    try:
         with open(SESSION_FILE, encoding="utf-8") as f:
             data = json.load(f)
     except Exception:

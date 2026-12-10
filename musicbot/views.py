@@ -9,7 +9,7 @@ from .state import (
     queues, now_playing, now_playing_url,
     volumes, volume_transformers, random_loop_guilds,
 )
-from . import actionlog
+from . import actionlog, volstore
 from .discord_ux import md, panel_text, claim_skip, reply_error, voice_gate, GENERIC_ERROR
 
 
@@ -137,9 +137,7 @@ class MusicControlView(discord.ui.View):
         gid = self._gid(interaction)
         cv = volumes.get(gid, DEFAULT_VOLUME)
         nv = min(round(cv * 100) + 10, 200) / 100.0
-        volumes[gid] = nv
-        if gid in volume_transformers:
-            volume_transformers[gid].volume = nv
+        volstore.set_volume(gid, nv)
         await interaction.response.send_message(f"🔊 音量 {round(nv*100)}%", ephemeral=True)
 
     @discord.ui.button(label="\U0001f509", style=discord.ButtonStyle.secondary, row=1, custom_id="mb:volume_down")
@@ -147,9 +145,7 @@ class MusicControlView(discord.ui.View):
         gid = self._gid(interaction)
         cv = volumes.get(gid, DEFAULT_VOLUME)
         nv = max(round(cv * 100) - 10, 0) / 100.0
-        volumes[gid] = nv
-        if gid in volume_transformers:
-            volume_transformers[gid].volume = nv
+        volstore.set_volume(gid, nv)
         await interaction.response.send_message(f"🔊 音量 {round(nv*100)}%", ephemeral=True)
 
     @discord.ui.button(label="\u2795", style=discord.ButtonStyle.primary, row=1, custom_id="mb:add_song")

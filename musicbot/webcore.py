@@ -251,9 +251,8 @@ async def web_stop(gid):
 async def web_set_volume(gid, level):
     """從 Web 設定音量"""
     vol = max(0, min(200, level)) / 100.0
-    volumes[gid] = vol
-    if gid in volume_transformers:
-        volume_transformers[gid].volume = vol
+    from . import volstore
+    volstore.set_volume(gid, vol)
     return {"status": "ok", "volume": level}
 
 
