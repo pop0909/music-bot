@@ -41,6 +41,10 @@ if __name__ == "__main__":
     from musicbot import actionlog
     actionlog.prune()
 
+    # 各伺服器上次的音量（data/volumes.json）：要在網頁伺服器 / Discord 之前讀進來，面板才不會先顯示預設值
+    from musicbot import volstore
+    volstore.load()
+
     # 啟動 Flask 網頁伺服器（背景執行緒）
     flask_thread = threading.Thread(target=start_flask, daemon=True)
     flask_thread.start()
@@ -61,6 +65,11 @@ if __name__ == "__main__":
         try:
             from musicbot import actionlog
             actionlog.flush()       # 延後寫檔的操作紀錄先寫進去
+        except Exception:
+            pass
+        try:
+            from musicbot import volstore
+            volstore.flush()        # 1 秒內剛調的音量也先存起來
         except Exception:
             pass
         alerts.mark_stopped()

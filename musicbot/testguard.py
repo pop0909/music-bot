@@ -5,7 +5,7 @@ DISCORD_TOKEN == "test-dummy" 或 MUSICBOT_OFFLINE_TESTS=1（設 0 可強制關�
 
 - 連線只允許 127.0.0.1 / ::1 / localhost（測試自己起的假伺服器）；其他一律 OSError（yt-dlp 立刻失敗、不會真的去打 YouTube）
 - DNS 查非本機名稱一律 gaierror（不會卡在 DNS 逾時）
-- 休眠佇列檔（data/sleep_saved.json）導到暫存資料夾，測試之間不會互相讀到、也不會寫進專案的 data/
+- 休眠佇列檔（data/sleep_saved.json）、音量存檔（data/volumes.json）導到暫存資料夾，測試之間不會互相讀到、也不會寫進專案的 data/
 """
 import atexit
 import os
@@ -38,6 +38,7 @@ def install():
     tmp = tempfile.mkdtemp(prefix="musicbot-test-")
     atexit.register(shutil.rmtree, tmp, True)
     os.environ.setdefault("MUSICBOT_SLEEP_FILE", os.path.join(tmp, "sleep_saved.json"))
+    os.environ.setdefault("MUSICBOT_VOLUME_FILE", os.path.join(tmp, "volumes.json"))
 
     orig_connect = socket.socket.connect
     orig_connect_ex = socket.socket.connect_ex

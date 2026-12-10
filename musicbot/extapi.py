@@ -17,7 +17,7 @@ from urllib.parse import urlparse, parse_qs
 from flask import request, jsonify, g, render_template
 
 from .config import log, DEFAULT_VOLUME
-from . import extmembers
+from . import extmembers, volstore
 from .state import (
     state_lock, queues, now_playing, now_playing_url, voice_clients, guild_names,
     current_voice_channel, notify_change, song_start_times, song_durations,
@@ -343,13 +343,7 @@ def ext_control():
         except (TypeError, ValueError):
             return jsonify({"status": "error", "message": "音量格式不正確"}), 400
         vol = max(0, min(200, level)) / 100.0
-        with state_lock:
-            volumes[gid] = vol
-            if gid in volume_transformers:
-                try:
-                    volume_transformers[gid].volume = vol
-                except Exception:
-                    pass
+        volstore.set_volume(gid, vol)
         notify_change()
         return jsonify({"status": "ok", "volume": int(round(vol * 100))})
     return jsonify({"status": "error", "message": "未知的操作"}), 400

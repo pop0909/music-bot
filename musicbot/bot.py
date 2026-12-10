@@ -172,6 +172,11 @@ async def on_guild_remove(guild):
             d.pop(gid, None)
         if _st.active_guild_id == gid:
             _st.active_guild_id = None
+    try:
+        from . import volstore
+        volstore.forget(gid)               # 記憶體 + 存檔（volumes.json）一起清；重新邀請回來從預設開始
+    except Exception as e:
+        log.warning(f"[音量] 清除被移除伺服器的音量失敗：{e!r}")
     _st.notify_change()
 
 

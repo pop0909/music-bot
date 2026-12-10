@@ -11,7 +11,7 @@ from .state import (
     volume_transformers, control_panels, song_start_times, song_durations,  # noqa: F401
     paused_position, random_loop_guilds, now_playing_url,  # noqa: F401
 )
-from . import audio, ytdl
+from . import audio, ytdl, volstore
 from .utils import format_time  # noqa: F401
 from .discord_ux import md, panel_text, claim_skip, announce, queue_embed, queue_pages, QueuePager, reply_error, voice_gate, GENERIC_ERROR
 
@@ -178,9 +178,7 @@ async def volume(interaction: discord.Interaction, level: app_commands.Range[int
         await interaction.response.send_message("音量請輸入 0 到 200", ephemeral=True)
         return
     vol = level / 100.0
-    volumes[gid] = vol
-    if gid in volume_transformers:
-        volume_transformers[gid].volume = vol
+    volstore.set_volume(gid, vol)       # 夾值 + 記下 + 同步正在播的 + 存檔（重啟後還在）
     # 先回覆（3 秒內）再公告：公告慢或失敗都不會讓指令顯示失敗
     await interaction.response.send_message(f"🔊 音量已設為 **{level}**%", ephemeral=True)
     await announce(gid, f"🔊 **{md(interaction.user.display_name)}** 將音量設為 **{level}**%")
