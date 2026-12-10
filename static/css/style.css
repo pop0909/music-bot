@@ -764,6 +764,12 @@ html[data-theme="light"] .stroke-bg .s-cyan { opacity: .13; }
     transition: var(--transition);
 }
 .form-input:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 0 4px var(--gold-dim); }
+/* PR-D1 對比：對話框輸入框的邊框改用 --field-border（對欄位底 ≥ 3:1；原本 --glass-border 只有約 1.5:1），
+   placeholder 改用 --faint（原本瀏覽器預設灰：深色 3.8、淺色 3.4，不到 4.5） */
+.form-input { border-color: var(--field-border); }
+.form-input::placeholder { color: var(--faint); opacity: 1; }
+html[data-theme="light"] .form-input::placeholder { color: var(--sub); }   /* 淺色對話框是半透明白（疊在遮罩上），--faint 只剩 3.9 */
+.form-input:focus { border-color: var(--accent); }   /* 聚焦時邊框也要 ≥ 3:1（原本 accent 60% 半透明只有 2.4–2.7） */
 .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 /* 詢問對話框（取代 prompt / confirm）：沿用編輯視窗的樣式，多一行說明、錯誤提示、刪除用的紅色按鈕 */
 .ask-modal .modal-header { margin-bottom: 14px; }

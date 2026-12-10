@@ -150,7 +150,8 @@ class ModeDescriptions(unittest.TestCase):
         }
         for label, desc in expect.items():
             self.assertIn(f'<span class="ctrl-label">{label}</span>', menu, label)
-            self.assertIn(f'<span class="mm-desc">{desc}</span>', menu, label)
+            # PR-D1：說明另外掛 id + aria-hidden（用 aria-describedby 念出；按鈕名稱 = aria-label，axe label-content-name-mismatch 歸零）
+            self.assertRegex(menu, r'<span class="mm-desc"[^>]*>' + re.escape(desc) + '</span>', label)
         css = read("static", "css", "style.css")
         self.assertIn(".mode-menu .mm-desc {", css)
         # 說明來自程式實際行為，不是隨便寫的
@@ -186,7 +187,7 @@ class TouchQueueButtons(unittest.TestCase):
 class CacheToken(unittest.TestCase):
     def test_new_unique_version(self):
         html = read("templates", "index.html")
-        self.assertIn("?v=20261130ux9", html)
+        self.assertIn("?v=20261211ui1", html)
         self.assertNotIn("20261122hard1", html)
 
 

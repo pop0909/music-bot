@@ -258,7 +258,12 @@ function waitUntilCurrent(url, ms) {
 function setTip(node, tip, aria) {
     if (!node) return;
     if (node.dataset.tip !== tip) node.dataset.tip = tip;
-    if (aria !== undefined && node.getAttribute('aria-label') !== aria) node.setAttribute('aria-label', aria);
+    if (aria === undefined) return;
+    // 模式選單的列：名稱寫在列內的 .mm-sr（看得到的「循環」等字 + 說明是 aria-hidden，說明另用 aria-describedby），
+    // 不用 aria-label → 名稱一定包含看得到的字（axe label-content-name-mismatch / WCAG 2.5.3）
+    const sr = node.querySelector(':scope > .mm-sr');
+    if (sr) { if (sr.textContent !== aria) sr.textContent = aria; return; }
+    if (node.getAttribute('aria-label') !== aria) node.setAttribute('aria-label', aria);
 }
 function setPressed(node, on) {
     if (node && node.getAttribute('aria-pressed') !== String(!!on)) node.setAttribute('aria-pressed', String(!!on));
