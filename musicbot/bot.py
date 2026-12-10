@@ -168,7 +168,8 @@ async def on_guild_remove(guild):
     with state_lock:
         guild_names.pop(gid, None)
         for d in (_st.queues, _st.current_voice_channel, _st.control_panels, _st.loop_modes,
-                  _st.random_loop_guilds, _st.sleep_timers, _st.play_failures, _st.play_notices):
+                  _st.random_loop_guilds, _st.sleep_timers, _st.play_failures, _st.play_notices,
+                  _st.volumes):
             d.pop(gid, None)
         if _st.active_guild_id == gid:
             _st.active_guild_id = None

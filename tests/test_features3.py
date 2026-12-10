@@ -95,7 +95,7 @@ def reset_state():
     for name in ("queues", "now_playing", "voice_clients", "random_loop_guilds", "now_playing_url",
                  "now_playing_thumbnail", "song_start_times", "song_durations", "paused_position",
                  "progress_versions", "progress_tasks", "is_playing_state", "is_paused_state",
-                 "loop_modes", "saved_queues", "loop_current", "manual_advance", "play_failures", "control_panels", "play_notices", "song_meta", "user_stopped"):
+                 "loop_modes", "saved_queues", "loop_current", "manual_advance", "play_failures", "control_panels", "play_notices", "song_meta", "user_stopped", "volumes", "volume_transformers"):
         getattr(state, name).clear()
     state.local_playlist.clear()
     autoplay.autoplay_guilds.clear()
