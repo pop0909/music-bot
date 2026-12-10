@@ -15,7 +15,7 @@ from appjs import app_js_files, read_app_js  # noqa: E402
 from musicbot import state, webcore, webapi, bot  # noqa: E402
 
 G = 111
-TOKEN = "20261211ui1"
+TOKEN = "20261211ui2"
 U = "https://www.youtube.com/watch?v=T12Q%05d"
 
 

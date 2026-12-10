@@ -2533,3 +2533,29 @@ html:not([data-theme="light"]) .np-view {
         radial-gradient(60vmax 45vmax at 12% -8%, var(--glow-a), transparent 70%),
         radial-gradient(55vmax 45vmax at 100% 105%, var(--glow-b), transparent 70%);
 }
+
+/* ================== PR-D2 設計稿移植：面板版面微調（不動 DOM / JS；不加 backdrop-filter / filter / will-change / @keyframes） ==================
+   1) 觸控裝置：搜尋送出、齒輪、伺服器 / 頻道下拉、分頁、搜尋來源鍵的「外觀」也做到 44px 高（原本 36–40px 靠透明 ::before 撐熱區）。
+      清單列的操作鍵 .item-btn 刻意不放大：外觀維持 36×32，熱區照舊靠 ::before 撐到 44×44（放大的話一個畫面少看到一首歌）。 */
+@media (pointer: coarse) {
+    .search-row { height: 48px; }
+    .search-src { padding: 1px; }
+    .btn-search { width: 44px; height: 44px; }
+    .btn-search::before { inset: 0; }
+    .search-src-btn { min-height: 44px; }
+    .search-src-btn::before { inset: 0; }
+    .hdr-btn { width: 44px; height: 44px; }
+    .hdr-btn::before { inset: 0; }
+    .sel, .cdd-btn { height: 44px; }
+    .cdd-btn::before { inset: 0; }
+    .tab-btn, #homeTabs .tab-btn, .np-side .tab-btn { min-height: 44px; }
+}
+/* 2) ≤ 400px：頂欄與外框左右留白收斂，320 寬搜尋框 ≥ 120px（770ff92 是 115px；放大鍵後不收斂只剩約 107px） */
+@media (max-width: 400px) {
+    .app-container { padding: 0 8px; }
+    .app-header { padding: 8px 10px; margin-bottom: 10px; }   /* 頂欄下緣 16 → 10：抵掉一部分 44px 鍵多出的高度（頂欄 +4、分頁 +8） */
+    .search-row { padding-left: 10px; }
+}
+/* 3) 搜尋框焦點：外圈 2px 實線畫在整個 .search-row 上（不是框內的 input，也不是只靠 1px 邊框變色） */
+.search-row:focus-within:has(.search-input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.search-row .search-input:focus-visible { outline: none; }

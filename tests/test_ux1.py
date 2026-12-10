@@ -187,7 +187,7 @@ class TouchQueueButtons(unittest.TestCase):
 class CacheToken(unittest.TestCase):
     def test_new_unique_version(self):
         html = read("templates", "index.html")
-        self.assertIn("?v=20261211ui1", html)
+        self.assertIn("?v=20261211ui2", html)
         self.assertNotIn("20261122hard1", html)
 
 
