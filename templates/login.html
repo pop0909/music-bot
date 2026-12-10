@@ -14,7 +14,7 @@ html[data-theme="light"] .stroke-bg .s-pink, html[data-theme="light"] .stroke-bg
 html, body { height: 100%; }
 body { margin: 0; font: .9375rem/1.6 system-ui, "Microsoft JhengHei", sans-serif; background: var(--bg); color: var(--text); }
 main { position: relative; z-index: 1; min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
-.card { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px 24px 24px; }
+.card { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px 26px; }
 .brand { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; }
 .brand svg { width: 40px; height: 40px; flex: none; }
 .brand svg .s-pink { stroke: var(--accent); } .brand svg .s-cyan { stroke: var(--accent2); }
@@ -34,6 +34,10 @@ a.discord { display: flex; align-items: center; justify-content: center; gap: 10
 a.discord:hover { background: #4752c4; }
 a.discord:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
 a.discord svg { width: 24px; height: 24px; flex: none; }
+/* PR-D3 設計稿移植（保留粉紅＋青色、無動畫）：錯誤訊息有字時才畫成提示框；輸入框邊框 --in（深 4.1、淺 4.4:1 對欄位底） */
+.err:not(:empty) { padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--err) 55%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--err) 8%, var(--card)); }
+.err:empty { min-height: 0; margin: 0; }
+input:focus { border-color: var(--accent); }
 </style></head>
 <body><div class="stroke-bg" aria-hidden="true"><svg viewBox="0 0 1400 900" fill="none" preserveAspectRatio="xMidYMid slice">
 <path class="s-pink" d="M120 80c40-30 90-10 110 40 18 46-10 88-50 96" stroke-width="1.6" stroke-linecap="round"/>

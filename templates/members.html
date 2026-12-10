@@ -49,6 +49,17 @@ td:first-child, th:first-child { overflow-wrap: normal; word-break: keep-all; }
     .acts { flex-wrap: wrap; gap: 8px; }
     .acts button { min-height: 36px; }
 }
+
+/* ================== PR-D3 設計稿移植：一次性金鑰卡片醒目、手機 44px（保留粉紅＋青色；沒有 animation / transition） ================== */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+#newtok { border: 2.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
+#newtok b { color: var(--accent); }
+#newtok code { display: flex; align-items: center; min-height: 44px; box-sizing: border-box; font-size: .9375rem; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+input:focus { border-color: var(--accent); }
+@media (pointer: coarse), (max-width: 760px) {
+    input, button, .acts button { min-height: 44px; }
+    .muted a { display: inline-flex; align-items: center; min-height: 44px; }
+}
 </style></head>
 <body><div class="stroke-bg" aria-hidden="true"><svg viewBox="0 0 1400 900" fill="none" preserveAspectRatio="xMidYMid slice">
 <path class="s-pink" d="M120 80c40-30 90-10 110 40 18 46-10 88-50 96" stroke-width="1.6" stroke-linecap="round"/>
@@ -81,7 +92,7 @@ td:first-child, th:first-child { overflow-wrap: normal; word-break: keep-all; }
     <div class="row"><button id="copyBtn"><i class="fas fa-copy" aria-hidden="true"></i> 複製金鑰</button><button class="ghost" id="hideBtn">我已複製，關閉</button></div>
   </div>
   <div class="card">
-    <div class="tbl-wrap"><table><thead><tr><th>名字</th><th>狀態</th><th>點歌</th><th>Discord</th><th>最後使用</th><th>建立</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="tbl-wrap"><table><thead><tr><th>名字</th><th>狀態</th><th>點歌</th><th>Discord</th><th>最後使用</th><th>建立</th><th><span class="sr-only">操作</span></th></tr></thead><tbody id="rows"></tbody></table></div>
     <div id="empty" class="muted" hidden>還沒有成員。</div>
     <div class="row muted" style="margin-top:10px">我的 Discord：<span id="ownerDc">—</span><button class="ghost" id="ownerDcBtn">連結</button></div>
     <div class="row muted" style="margin-top:4px">擴充功能用主金鑰點歌時，紀錄寫成：<b id="ownerKeyName">—</b></div>
