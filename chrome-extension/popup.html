@@ -2,26 +2,34 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <title>音樂機器人</title>
 <style>
-body { width: 320px; margin: 0; padding: 12px; font: 13px/1.5 system-ui, "Microsoft JhengHei", sans-serif; background: #1e1b2e; color: #eee; }
-h1 { font-size: 14px; margin: 0 0 8px; color: #a29bfe; }
-.np { font-weight: 600; word-break: break-word; } .muted { color: #999; }
+/* 配色跟網頁面板同一組粉紅＋青色（原本紫色 #6c5ce7）；深／淺色跟系統偏好（popup 讀不到面板的 localStorage，不需要新權限）。
+   對比（WCAG，自算）：深色 主按鈕 #111 on #ff2e97 6.1、ghost / 連結 #ff2e97 on #000 6.1、muted #a29fc0 on #000 8.3；
+   淺色 主按鈕 #fff on #d6006f 5.1、ghost / 連結 #d6006f on #fff 5.1、muted #55516e on #fff 7.9 */
+:root { color-scheme: dark; --bg:#000000; --text:#f2f0ff; --muted:#a29fc0; --accent:#ff2e97; --on:#111111; --line:rgba(255,255,255,.14); --field:rgba(255,255,255,.06); --track:rgba(255,255,255,.14); --grad:linear-gradient(135deg,#ff2e97 0%,#00e5ff 100%); --ok:#55efc4; --err:#ff7675; }
+@media (prefers-color-scheme: light) {
+    :root { color-scheme: light; --bg:#ffffff; --text:#16132a; --muted:#55516e; --accent:#d6006f; --on:#ffffff; --line:rgba(22,19,42,.16); --field:rgba(30,24,60,.05); --track:rgba(30,24,48,.14); --grad:linear-gradient(135deg,#d6006f 0%,#007891 100%); --ok:#15803d; --err:#be123c; }
+}
+body { width: 320px; margin: 0; padding: 12px; font: 13px/1.5 system-ui, "Microsoft JhengHei", sans-serif; background: var(--bg); color: var(--text); }
+h1 { font-size: 14px; margin: 0 0 8px; color: var(--accent); }
+.np { font-weight: 600; word-break: break-word; } .muted { color: var(--muted); }
 .row { display: flex; gap: 6px; margin-top: 10px; align-items: center; }
-button { flex: 1; padding: 7px; border: 0; border-radius: 8px; background: #6c5ce7; color: #fff; cursor: pointer; font: inherit; }
-button.ghost { background: transparent; border: 1px solid #6c5ce7; color: #a29bfe; }
+button { flex: 1; padding: 7px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on); cursor: pointer; font: inherit; }
+button.ghost { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }
 button.icon { flex: 0 0 44px; height: 44px; font-size: 16px; padding: 0; }
 button:not(.icon) { min-height: 44px; }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #a29bfe; outline-offset: 2px; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 main { display: block; }
-#msg { margin-top: 8px; min-height: 1em; } .err { color: #ff7675; } .ok { color: #55efc4; }
-a { color: #a29bfe; }
-.now { display: flex; gap: 10px; align-items: center; }
-#art { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: #2a2640; flex: 0 0 56px; display: none; }
+#msg { margin-top: 8px; min-height: 1em; } .err { color: var(--err); } .ok { color: var(--ok); }
+a { color: var(--accent); }
+.hint a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }   /* 文字連結點擊範圍 44px 高（原本 17px） */
+.now { display: flex; gap: 10px; align-items: center; padding: 9px; border: 1px solid var(--line); border-radius: 12px; }
+#art { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: var(--field); flex: 0 0 56px; display: none; }
 .now-text { min-width: 0; flex: 1; }
-.times { display: flex; justify-content: space-between; font-size: 11px; color: #999; margin-top: 6px; }
-.bar { height: 4px; background: #3d3560; border-radius: 2px; margin-top: 6px; overflow: hidden; }
-#barFill { height: 100%; width: 0; background: #a29bfe; border-radius: 2px; }
-#vol { flex: 1; accent-color: #a29bfe; }
+.times { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 6px; }
+.bar { height: 4px; background: var(--track); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+#barFill { height: 100%; width: 0; background: var(--grad); border-radius: 2px; }
+#vol { flex: 1; accent-color: var(--accent); }
 .hint { font-size: 11px; }
 </style></head>
 <body>
