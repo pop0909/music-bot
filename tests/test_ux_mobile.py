@@ -26,7 +26,7 @@ class ModeMenu(unittest.TestCase):
 
     def test_loop_desc_short(self):
         menu = self.html[self.html.index('id="modeMenu"'):self.html.index('id="audioPlayer"')]
-        descs = re.findall(r'<span class="mm-desc">([^<]+)</span>', menu)
+        descs = re.findall(r'<span class="mm-desc"[^>]*>([^<]+)</span>', menu)
         self.assertEqual(len(descs), 5)
         self.assertLessEqual(len(descs[0]), 20, descs[0])   # 循環說明在 320 寬最多兩行
 

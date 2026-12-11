@@ -48,7 +48,7 @@ class Wording(unittest.TestCase):
             body = src("chrome-extension", f)
             self.assertNotIn("下一首播", body, f)
         self.assertIn(">排到下一首</button>", src("chrome-extension", "popup.html"))
-        self.assertEqual(json.loads(src("chrome-extension", "manifest.json"))["version"], "1.4.1")
+        self.assertEqual(json.loads(src("chrome-extension", "manifest.json"))["version"], "1.4.2")
 
     def test_label_in_name_for_short_sources(self):
         # 不用 aria-label 蓋掉看得到的字（axe label-content-name-mismatch）

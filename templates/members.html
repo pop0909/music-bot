@@ -2,10 +2,10 @@
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Cpath d='M14.1 25.6c.4-7.2-.2-14.1 1.1-21.2 2.8 1 6.6 2.4 9.4 4.8-1.6 1.4-3.8 2.6-6.2 3.3' stroke='%23ff2e97' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M13.8 24.8c-3.6 2.2-7.2-.4-5.4-3.5 1.5-2.4 5.2-1.6 6.6.8' stroke='%2300e5ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"><title>成員管理 · 音樂機器人</title>
 <script nonce="{{ csp_nonce() }}">(function(){var t=null;try{t=localStorage.getItem("theme");}catch(e){}if(t!=="light"&&t!=="dark")t=(window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark";document.documentElement.dataset.theme=t;})();</script>
-<link rel="stylesheet" href="/static/css/icons.css?v=20261130ux9">
+<link rel="stylesheet" href="/static/css/icons.css?v=20261211ui2">
 <style>
-:root { color-scheme: dark; --bg:#000000; --card:#000000; --line:#26223a; --line2:#1d1a2b; --in:#6e6a8c; --text:#f2f0ff; --sub:#a29fc0; --accent:#ff2e97; --accent2:#00e5ff; --on:#111; --ok:#4ade80; --err:#ff7675; --danger:#be123c; --pill:#166534; }
-html[data-theme="light"] { color-scheme: light; --bg:#ffffff; --card:#ffffff; --line:rgba(22,19,42,.14); --line2:rgba(22,19,42,.08); --in:#7a7690; --text:#16132a; --sub:#55516e; --accent:#d6006f; --accent2:#007891; --on:#fff; --ok:#15803d; --err:#be123c; --danger:#be123c; --pill:#15803d; }
+:root { color-scheme: dark; --bg:#000000; --card:#000000; --line:#26223a; --line2:#1d1a2b; --in:#6e6a8c; --text:#f2f0ff; --sub:#a29fc0; --accent:#ff2e97; --accent2:#00e5ff; --on:#111; --ok:#4ade80; --err:#ff7675; --danger:#be123c; --pill:#166534; --pill-off:#55516e; }
+html[data-theme="light"] { color-scheme: light; --bg:#ffffff; --card:#ffffff; --line:rgba(22,19,42,.14); --line2:rgba(22,19,42,.08); --in:#7a7690; --text:#16132a; --sub:#55516e; --accent:#d6006f; --accent2:#007891; --on:#fff; --ok:#15803d; --err:#be123c; --danger:#be123c; --pill:#15803d; --pill-off:#55516e; }
 
 .stroke-bg { position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; }
 .stroke-bg svg { width:100%; height:100%; display:block; }
@@ -31,7 +31,8 @@ button:focus-visible, input:focus-visible, a:focus-visible {
 table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line2); vertical-align: middle; white-space: nowrap; }
 th { color: var(--sub); font-weight: 500; font-size: .75rem; } td .acts { display: flex; gap: 5px; flex-wrap: wrap; }
 td:first-child, th:first-child { overflow-wrap: normal; word-break: keep-all; }
-.off { opacity: .5; } .pill { font-size: .75rem; padding: 1px 8px; border-radius: 10px; background: var(--pill); color: #fff; } .off .pill { background: #555; }
+/* 停用的成員：原本整列 opacity .5 → 文字和按鈕只剩 2.1–3.7:1；改成只把資料欄文字換成次要色（≥ 4.5:1），按鈕維持原色 */
+.off td:not(.acts-cell) { color: var(--sub); } .pill { font-size: .75rem; padding: 1px 8px; border-radius: 10px; background: var(--pill); color: #fff; } .off .pill { background: var(--pill-off); }
 #newtok { display: none; border-color: var(--accent); } #newtok code { display: block; word-break: break-all; background: var(--bg); padding: 8px; border-radius: 8px; margin: 6px 0; user-select: all; }
 #msg { min-height: 1.4em; margin-top: 8px; } .err { color: var(--err); } .ok { color: var(--ok); }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -47,6 +48,17 @@ td:first-child, th:first-child { overflow-wrap: normal; word-break: keep-all; }
     .tbl-wrap td.acts-cell::before { display: none; }
     .acts { flex-wrap: wrap; gap: 8px; }
     .acts button { min-height: 36px; }
+}
+
+/* ================== PR-D3 設計稿移植：一次性金鑰卡片醒目、手機 44px（保留粉紅＋青色；沒有 animation / transition） ================== */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+#newtok { border: 2.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
+#newtok b { color: var(--accent); }
+#newtok code { display: flex; align-items: center; min-height: 44px; box-sizing: border-box; font-size: .9375rem; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+input:focus { border-color: var(--accent); }
+@media (pointer: coarse), (max-width: 760px) {
+    input, button, .acts button { min-height: 44px; }
+    .muted a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 </style></head>
 <body><div class="stroke-bg" aria-hidden="true"><svg viewBox="0 0 1400 900" fill="none" preserveAspectRatio="xMidYMid slice">
@@ -80,7 +92,7 @@ td:first-child, th:first-child { overflow-wrap: normal; word-break: keep-all; }
     <div class="row"><button id="copyBtn"><i class="fas fa-copy" aria-hidden="true"></i> 複製金鑰</button><button class="ghost" id="hideBtn">我已複製，關閉</button></div>
   </div>
   <div class="card">
-    <div class="tbl-wrap"><table><thead><tr><th>名字</th><th>狀態</th><th>點歌</th><th>Discord</th><th>最後使用</th><th>建立</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="tbl-wrap"><table><thead><tr><th>名字</th><th>狀態</th><th>點歌</th><th>Discord</th><th>最後使用</th><th>建立</th><th><span class="sr-only">操作</span></th></tr></thead><tbody id="rows"></tbody></table></div>
     <div id="empty" class="muted" hidden>還沒有成員。</div>
     <div class="row muted" style="margin-top:10px">我的 Discord：<span id="ownerDc">—</span><button class="ghost" id="ownerDcBtn">連結</button></div>
     <div class="row muted" style="margin-top:4px">擴充功能用主金鑰點歌時，紀錄寫成：<b id="ownerKeyName">—</b></div>
