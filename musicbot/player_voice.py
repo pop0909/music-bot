@@ -33,6 +33,105 @@ def _was_deliberate(gid):
     return t is not None and time.monotonic() - t < DELIBERATE_WINDOW
 
 
+# 每個伺服器一把語音鎖：加入 / 切換 / 離開 / 清殘留 / 被踢處理一次只做一個。
+# 2026-12-17 19:15–19:18：網頁逾時回「處理中」後使用者重按、自動重連、恢復佇列同時進來，
+# 好幾組 channel.connect() 互搶；舊的那組 15 秒逾時收尾時 discord.py 會對整個伺服器送「離開語音」，
+# 錯誤處理又拆掉「當下」登記的 guild.voice_client，把後來剛連上、正在播歌的新連線一起踢掉。
+_voice_locks = {}        # gid: (event loop, asyncio.Lock)
+
+
+def _voice_lock(gid):
+    """這個伺服器的語音鎖。在目前執行中的事件迴圈上建立 / 取用：
+    網頁請求經 webcore.run_async 一律排到 Discord 事件迴圈上執行，所以跟 Discord 指令、休眠檢查共用同一把鎖；
+    測試每次 asyncio.run 是新的迴圈 → 換新鎖，不會拿到綁在舊迴圈上的鎖。"""
+    loop = asyncio.get_running_loop()
+    ent = _voice_locks.get(gid)
+    if ent is None or ent[0] is not loop:
+        ent = (loop, asyncio.Lock())
+        _voice_locks[gid] = ent
+    return ent[1]
+
+
+def _may_touch_guild(vc):
+    """拆 vc 時可不可以對伺服器送「離開語音」並 cleanup()。
+    只有 guild 目前登記的是「別的」VoiceClient 時才不行：cleanup() 會把 guild 目前登記的那個移除，
+    disconnect 會對整個伺服器送離開語音，兩者都會拆掉後來換上的新連線。
+    guild 沒登記任何連線（None）或就是 vc 本身 → 可以（跟舊行為一樣）。"""
+    try:
+        guild = getattr(vc, "guild", None)
+    except Exception:
+        guild = None
+    if guild is None:
+        return True
+    cur = getattr(guild, "voice_client", None)
+    return cur is None or cur is vc
+
+
+def _connected(vc):
+    try:
+        return bool(vc) and vc.is_connected()
+    except Exception:
+        return False
+
+
+def _stop_background(vc):
+    """停掉這個 VoiceClient 自己的 discord.py 背景任務（握手 _connector、斷線自動重連 _runner），
+    並關掉它的自動重連，丟棄後不會偷偷再連回來跟新連線互搶。只用防禦性 getattr，相容不同版本。"""
+    conn = getattr(vc, "_connection", None)
+    if conn is None:
+        return
+    try:
+        conn.reconnect = False
+    except Exception:
+        pass
+    for name in ("_connector", "_runner"):
+        task = getattr(conn, name, None)
+        if task is None:
+            continue
+        try:
+            if not task.done():
+                task.cancel()
+        except Exception:
+            pass
+        try:
+            setattr(conn, name, None)
+        except Exception:
+            pass
+
+
+async def _close_detached(vc):
+    """已經不在 guild 登記上的舊 VoiceClient：只收掉它自己的資源，不對伺服器送「離開語音」、不動登記"""
+    conn = getattr(vc, "_connection", None)
+    try:
+        vc.stop()
+    except Exception:
+        pass
+    if conn is None:
+        return
+    ws = getattr(conn, "ws", None)
+    close = getattr(ws, "close", None)
+    if callable(close):
+        try:
+            res = close()
+            if asyncio.iscoroutine(res):
+                await asyncio.wait_for(res, 5)
+        except Exception:
+            pass
+    for name in ("pause", "stop"):
+        fn = getattr(getattr(conn, "_socket_reader", None), name, None)
+        if callable(fn):
+            try:
+                fn()
+            except Exception:
+                pass
+    sock = getattr(conn, "socket", None)
+    if sock is not None:
+        try:
+            sock.close()
+        except Exception:
+            pass
+
+
 async def on_self_voice_update(guild, before, after):
     """bot 自己的語音狀態變了：被管理員斷線 / 踢出 → 清掉播放狀態、記下佇列；被移到別的頻道 → 更新記錄的頻道"""
     gid = guild.id
@@ -48,16 +147,23 @@ async def on_self_voice_update(guild, before, after):
         return
     await asyncio.sleep(KICK_RECHECK)
     vc = guild.voice_client
-    if (vc and vc.is_connected()) or _was_deliberate(gid):
+    if _connected(vc) or _was_deliberate(gid):
         return                       # 已經重新連上（discord.py 自動重連）或期間有人叫 bot 加入 / 離開
-    from . import idlesleep
-    n = idlesleep.remember_queue(gid, force_current=True)
-    idlesleep.clear_session(gid)     # 被踢 = 不要在重啟後自己跑回去
-    mark_deliberate(gid)
-    await _p._clear_guild_state(gid)
-    if vc:
-        await _force_cleanup_vc(vc)
-    voice_clients.pop(gid, None)
+    if _voice_lock(gid).locked():
+        return                       # 正在加入 / 離開語音：這次斷線多半是那次操作自己造成的，交給它處理
+    async with _voice_lock(gid):
+        vc = guild.voice_client
+        if _connected(vc) or _was_deliberate(gid):
+            return                   # 等鎖期間已經重新連上
+        from . import idlesleep
+        n = idlesleep.remember_queue(gid, force_current=True)
+        idlesleep.clear_session(gid)     # 被踢 = 不要在重啟後自己跑回去
+        mark_deliberate(gid)
+        await _p._clear_guild_state(gid)
+        if vc:
+            await _force_cleanup_vc(vc)
+        if voice_clients.get(gid) is vc or not _connected(voice_clients.get(gid)):
+            voice_clients.pop(gid, None)
     log.info(f"[語音] {gid} bot 被移出語音頻道，已停止播放（保留 {n} 首，可在網頁繼續播放）")
     try:
         await _p._update_panel(gid, "🔌 已被移出語音頻道，播放已停止。點歌或 /join 就會回來"
@@ -68,8 +174,19 @@ async def on_self_voice_update(guild, before, after):
 
 
 async def _force_cleanup_vc(vc):
-    """強制拆掉殘留的 VoiceClient（已斷線但 discord.py 還掛在 guild.voice_client 上）"""
+    """強制拆掉一個 VoiceClient（殘留的已斷線連線、離開語音、失敗的連線嘗試）。
+
+    只處理傳進來的這一個：
+    - 先停掉它自己的背景任務（握手、斷線自動重連），丟棄後不會自己連回來。
+    - 它仍是 guild 目前登記的連線 → 照舊 disconnect(force=True)（對伺服器送離開語音）+ cleanup()。
+    - 它已經不是目前登記的連線（guild 上已經換成別的、或較新的連線）→ 絕不呼叫 cleanup()
+      （會把 guild 目前登記的那個移除）或 disconnect（對整個伺服器送離開語音），只收掉它自己的資源。
+    """
     if not vc:
+        return
+    _stop_background(vc)
+    if not _may_touch_guild(vc):
+        await _close_detached(vc)
         return
     try:
         mark_deliberate(vc.guild.id)
@@ -79,10 +196,21 @@ async def _force_cleanup_vc(vc):
         await vc.disconnect(force=True)
     except Exception:
         pass
-    try:
-        vc.cleanup()
-    except Exception:
-        pass
+    _stop_background(vc)
+    if _may_touch_guild(vc):             # disconnect 途中被換成別的連線 → 不再 cleanup，免得移除新的
+        try:
+            vc.cleanup()
+        except Exception:
+            pass
+
+
+async def _drop_attempt(guild, vc):
+    """丟掉一次失敗的連線嘗試自己建立的 vc（vc=None 表示這次嘗試沒有建立任何東西 → 不動別人的連線）"""
+    if vc is None:
+        return
+    await _force_cleanup_vc(vc)
+    if voice_clients.get(guild.id) is vc:
+        voice_clients.pop(guild.id, None)
 
 
 async def connect_voice(guild, channel, attempts=3):
@@ -91,6 +219,9 @@ async def connect_voice(guild, channel, attempts=3):
     重連失敗的原因：停止 / 離開 / 網路斷線後，guild.voice_client 有時還留著一個「已斷線」的 VoiceClient
     （或 voice_clients[gid] 存著舊物件）。舊邏輯看到它存在就對它 move_to()，或直接 channel.connect()
     → discord.py 回「Already connected to a voice channel」或逾時，bot 就再也進不了語音。
+
+    同一個伺服器同時只跑一個加入 / 離開流程（_voice_lock）：拿到鎖後先重看一次，已經連上就直接用
+    （或切換頻道），不會再開一組握手。
     """
     gid = guild.id
     from . import idlesleep
@@ -98,31 +229,64 @@ async def connect_voice(guild, channel, attempts=3):
     task = idle_leave_tasks.pop(gid, None)      # 剛加入就取消舊的「閒置自動離開」計時，避免它把新連線踢掉
     if task and not task.done():
         task.cancel()
+    async with _voice_lock(gid):
+        return await _connect_voice_locked(guild, channel, attempts)
+
+
+async def _connect_voice_locked(guild, channel, attempts):
+    gid = guild.id
     last = None
     for i in range(attempts):
         vc = guild.voice_client
+        mine = None                              # 這次嘗試自己建立、而且還沒成功的 VoiceClient
         try:
-            if vc and vc.is_connected():
+            if _connected(vc):
                 if vc.channel and vc.channel.id != channel.id:
                     await vc.move_to(channel)
             else:
                 if vc:
                     log.info(f"[語音] {gid} 清掉殘留的語音連線後重新加入")
                     await _force_cleanup_vc(vc)
-                stale = voice_clients.pop(gid, None)
-                if stale and stale is not vc:
-                    await _force_cleanup_vc(stale)
-                vc = await channel.connect(timeout=15, reconnect=True)
+                stale = voice_clients.get(gid)
+                if stale is not None and stale is not vc:
+                    voice_clients.pop(gid, None)
+                    if not _connected(stale):    # 還連著的不拆（可能是剛接回來的連線）
+                        await _force_cleanup_vc(stale)
+                before = guild.voice_client
+                # reconnect=True 維持不變：這個參數也決定連上之後斷線時 discord.py 會不會自己重連
+                # （_poll_voice_ws），設 False 會讓聽歌中途短暫斷網時不再自動恢復。
+                # 被丟棄的舊連線改由 _stop_background() 停掉背景任務、關掉它的 reconnect。
+                try:
+                    vc = await channel.connect(timeout=15, reconnect=True)
+                except BaseException:
+                    cur = guild.voice_client
+                    if cur is not None and cur is not before and not _connected(cur):
+                        mine = cur               # channel.connect 失敗時不回傳它建立的物件，從登記上認出；已連上的是別人的新連線
+                    raise
+                mine = vc
             voice_clients[gid] = vc
             current_voice_channel[gid] = {"id": channel.id, "name": channel.name}
             notify_change()
             return vc
+        except asyncio.CancelledError:
+            # 被取消的任務裡再 await 會立刻又收到 CancelledError → 用 shield 讓清理做完
+            try:
+                await asyncio.shield(_drop_attempt(guild, mine))
+            except BaseException:
+                pass
+            raise
         except Exception as e:
             last = e
             log.warning(f"[語音] 加入 {channel.name} 失敗（第 {i + 1} 次）：{e!r}")
-            await _force_cleanup_vc(guild.voice_client)
-            voice_clients.pop(gid, None)
-            await asyncio.sleep(1 + i)
+            await _drop_attempt(guild, mine)     # 只拆自己這次建立的；別人的（或原本就連著的）不動
+            if mine is None:
+                cur = guild.voice_client
+                if cur is not None and not _connected(cur):
+                    await _force_cleanup_vc(cur)  # 沒建立新物件（例如 Already connected）：只清已斷線的殘留
+            if not _connected(voice_clients.get(gid)):
+                voice_clients.pop(gid, None)
+            if i + 1 < attempts:
+                await asyncio.sleep(1 + i)
     raise last
 
 
@@ -151,30 +315,34 @@ async def stop_playback(gid, vc=None, guild=None):
 
 
 async def leave_voice(gid, guild):
-    """離開語音頻道（/leave）：清狀態 + 強制斷線，確保之後一定能重新加入"""
+    """離開語音頻道（/leave）：清狀態 + 強制斷線，確保之後一定能重新加入。
+    跟加入語音共用同一把伺服器語音鎖：不會在別人連到一半時把它拆掉，也不會拆到後來換上的新連線。"""
     mark_deliberate(gid)
     try:
         from . import idlesleep
         idlesleep.clear_session(gid)    # 刻意離開：重啟後不自動回去
     except Exception:
         pass
-    vc = guild.voice_client or voice_clients.get(gid)
-    if vc and vc.is_connected():
-        try:
-            await audio.fade_out_stop(gid, vc, stop=False)
-        except Exception:
-            pass
-    await _p._clear_guild_state(gid)
-    task = idle_leave_tasks.pop(gid, None)
-    if task and not task.done():
-        task.cancel()
-    if vc:
-        try:
-            vc.stop()
-        except Exception:
-            pass
-        await _force_cleanup_vc(vc)
-    voice_clients.pop(gid, None)
+    async with _voice_lock(gid):
+        vc = guild.voice_client or voice_clients.get(gid)
+        if vc and vc.is_connected():
+            try:
+                await audio.fade_out_stop(gid, vc, stop=False)
+            except Exception:
+                pass
+        await _p._clear_guild_state(gid)
+        task = idle_leave_tasks.pop(gid, None)
+        if task and not task.done():
+            task.cancel()
+        if vc:
+            try:
+                vc.stop()
+            except Exception:
+                pass
+            await _force_cleanup_vc(vc)
+        stored = voice_clients.pop(gid, None)
+        if stored is not None and stored is not vc and not _connected(stored):
+            await _force_cleanup_vc(stored)
     return bool(vc)
 
 
